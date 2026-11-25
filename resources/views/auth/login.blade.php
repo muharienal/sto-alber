@@ -18,7 +18,6 @@
             </div>
 
             <div class="login-head">
-                <span class="eyebrow">Master dokumen STO</span>
                 <h1>Masuk ke akun Anda</h1>
                 <p>Gunakan username dan password yang diberikan admin.</p>
             </div>
@@ -58,9 +57,7 @@
         {{-- ===== Panel judul ===== --}}
         <aside class="login-visual">
             <div class="login-caption">
-                <span class="eyebrow">STO Alat Berat Wilayah 1</span>
                 <h2>Dokumen STO, <em>rapi dan lengkap</em> di satu tempat.</h2>
-                <p>Impor STO langsung dari PDF, periksa pratinjaunya, lalu lengkapi SOJ dan MMJ sampai tuntas.</p>
             </div>
         </aside>
     </div>
