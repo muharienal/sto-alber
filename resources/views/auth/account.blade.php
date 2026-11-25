@@ -36,13 +36,13 @@
             </div>
             <div class="field">
                 <label class="field-label" for="password">Password baru</label>
-                <input class="input {{ $errors->has('password') ? 'is-invalid' : '' }}" type="password" id="password" name="password" autocomplete="new-password" minlength="12" required>
+                <input class="input {{ $errors->has('password') ? 'is-invalid' : '' }}" type="password" id="password" name="password" autocomplete="new-password" minlength="6" required>
             </div>
             <div class="field">
                 <label class="field-label" for="password_confirmation">Ulangi password baru</label>
                 <input class="input" type="password" id="password_confirmation" name="password_confirmation" autocomplete="new-password" required>
             </div>
-            <div class="pw-rules"><x-icon name="info" :size="18" />Minimal 12 karakter.</div>
+            <div class="pw-rules"><x-icon name="info" :size="18" />Minimal 6 karakter.</div>
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary" data-submit data-loading-text="Menyimpan…"><x-icon name="check" :size="18" /><span>Simpan Password</span></button>
             </div>

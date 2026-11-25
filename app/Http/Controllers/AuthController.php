@@ -46,7 +46,7 @@ class AuthController extends Controller
     public function password(Request $r)
     {
         $data = $r->validate(
-            ['current_password' => ['required', 'current_password'], 'password' => ['required', 'confirmed', Password::min(12)]],
+            ['current_password' => ['required', 'current_password'], 'password' => ['required', 'confirmed', Password::min(6)]],
             [],
             ['password' => 'Password baru'],
         );

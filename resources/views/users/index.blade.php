@@ -53,13 +53,13 @@
         @include('users._fields', ['modal' => 'user-create', 'user' => null])
         <div class="field">
             <label class="field-label" for="user-create-password">Password awal</label>
-            <input class="input" type="password" id="user-create-password" name="password" autocomplete="new-password" minlength="12" required>
+            <input class="input" type="password" id="user-create-password" name="password" autocomplete="new-password" minlength="6" required>
         </div>
         <div class="field">
             <label class="field-label" for="user-create-password2">Ulangi password</label>
             <input class="input" type="password" id="user-create-password2" name="password_confirmation" autocomplete="new-password" required>
         </div>
-        <p class="hint">Minimal 12 karakter. Pengguna bisa menggantinya sendiri di menu Akun &amp; Password.</p>
+        <p class="hint">Minimal 6 karakter. Pengguna bisa menggantinya sendiri di menu Akun &amp; Password.</p>
     </form>
     <div class="modal-foot">
         <span></span>
@@ -106,7 +106,7 @@
                 <div class="form-grid">
                     <div class="field">
                         <label class="field-label" for="{{ $modal }}-pw">Password baru</label>
-                        <input class="input" type="password" id="{{ $modal }}-pw" name="password" autocomplete="new-password" minlength="12" required>
+                        <input class="input" type="password" id="{{ $modal }}-pw" name="password" autocomplete="new-password" minlength="6" required>
                     </div>
                     <div class="field">
                         <label class="field-label" for="{{ $modal }}-pw2">Ulangi</label>

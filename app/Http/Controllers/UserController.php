@@ -24,7 +24,7 @@ class UserController extends Controller
     public function store(Request $r)
     {
         $data = $r->validateWithBag('user', $this->rules() + [
-            'password' => ['required', 'confirmed', Password::min(12)],
+            'password' => ['required', 'confirmed', Password::min(6)],
         ]);
 
         $user = User::create($data + ['is_active' => true]);
@@ -45,7 +45,7 @@ class UserController extends Controller
 
     public function password(Request $r, User $user)
     {
-        $data = $r->validateWithBag('user', ['password' => ['required', 'confirmed', Password::min(12)]], [], ['password' => 'Password baru']);
+        $data = $r->validateWithBag('user', ['password' => ['required', 'confirmed', Password::min(6)]], [], ['password' => 'Password baru']);
         $user->forceFill(['password' => $data['password'], 'remember_token' => null])->save();
 
         return redirect()->route('users.index')->with('success', "Password {$user->name} direset. Berikan password baru kepadanya.");
