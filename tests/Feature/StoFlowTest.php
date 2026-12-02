@@ -265,11 +265,11 @@ class StoFlowTest extends TestCase {
  }
  public function test_same_pdf_is_read_again_and_existing_stos_are_marked_in_preview(): void {
   Storage::fake('local');$u=$this->user();
-  $this->mock(StoPdfParser::class,fn($m)=>$m->shouldReceive('parse')->twice()->andReturn(['rows'=>[$this->row()],'warnings'=>[],'failed'=>[]]));
+  $this->mock(StoPdfParser::class,fn($m)=>$m->shouldReceive('parse')->times(3)->andReturn(['rows'=>[$this->row()],'warnings'=>[],'failed'=>[]]));
   $pdf=fn()=>UploadedFile::fake()->createWithContent('sama.pdf',"%PDF-1.4 isi sama\n%%EOF");
   $this->actingAs($u)->post('/sto/upload',['pdf'=>$pdf()]);$first=ImportBatch::firstOrFail();
-  // masih dalam pratinjau -> langsung ke pratinjau yang sama, tidak dibaca ulang
-  $this->post('/sto/upload',['pdf'=>$pdf()])->assertRedirect(route('sto.preview',$first));$this->assertSame(1,ImportBatch::count());
+  // unggah lagi saat masih pratinjau -> pratinjau lama diganti, tidak bertumpuk
+  $this->post('/sto/upload',['pdf'=>$pdf()])->assertRedirect();$this->assertSame(1,ImportBatch::count());$first=ImportBatch::firstOrFail();
   $this->post(route('sto.commit',$first));
   // sudah diimpor -> tetap dibaca tanpa peringatan; di pratinjau STO-nya ditandai sudah ada
   $this->post('/sto/upload',['pdf'=>$pdf()])->assertRedirect();

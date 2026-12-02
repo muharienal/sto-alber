@@ -67,17 +67,24 @@
       hint.textContent = 'Pilih file lain.';
     }
     function render() {
-      var file = input.files && input.files[0];
-      if (!file) { reset(); return; }
+      var files = input.files ? Array.prototype.slice.call(input.files) : [];
+      if (!files.length) { reset(); return; }
       zone.classList.remove('has-error');
-      var isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
-      if (!isPdf) { fail('File harus berformat PDF'); return; }
-      if (file.size > MAX_BYTES) { fail('Ukuran file lebih dari 10 MB'); return; }
+      var bad = files.filter(function (f) { return !(/\.pdf$/i.test(f.name) || f.type === 'application/pdf'); });
+      if (bad.length) { fail(bad[0].name + ' bukan PDF'); return; }
+      var big = files.filter(function (f) { return f.size > MAX_BYTES; });
+      if (big.length) { fail(big[0].name + ' lebih dari 10 MB'); return; }
+      if (files.length > 20) { fail('Maksimal 20 file sekaligus'); return; }
       zone.classList.add('has-file');
-      title.textContent = file.name;
-      hint.textContent = formatSize(file.size) + ' · siap dibaca';
+      if (files.length === 1) {
+        title.textContent = files[0].name;
+        hint.textContent = formatSize(files[0].size) + ' · siap dibaca';
+      } else {
+        title.textContent = files.length + ' file PDF dipilih';
+        var names = files.slice(0, 4).map(function (f) { return f.name; });
+        hint.textContent = names.join(', ') + (files.length > 4 ? ', +' + (files.length - 4) + ' lainnya' : '');
+      }
     }
-
     input.addEventListener('change', render);
     ['dragenter', 'dragover'].forEach(function (name) {
       zone.addEventListener(name, function (e) { e.preventDefault(); zone.classList.add('is-drag'); });
@@ -90,7 +97,7 @@
       if (!files || !files.length) { return; }
       try {
         var transfer = new DataTransfer();
-        transfer.items.add(files[0]);
+        Array.prototype.forEach.call(files, function (f) { transfer.items.add(f); });
         input.files = transfer.files;
       } catch (err) {
         input.files = files;

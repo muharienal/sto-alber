@@ -1059,3 +1059,9 @@ body.is-loading, body.is-loading * { cursor: progress !important; }
 .toasts { top: auto; bottom: 20px; }
 .toasts[popover] { inset: auto 20px 20px auto; }
 @media (max-width: 760px) { .toasts, .toasts[popover] { inset: auto 12px calc(12px + env(safe-area-inset-bottom, 0px)) 12px; width: auto; } }
+
+/* Pratinjau multi-file: judul per file */
+.data-table tr.pv-file-row th { background: var(--brand-50); color: var(--brand-700); text-align: left; font-weight: 600; padding: .55rem .9rem; font-size: .85rem; position: static; }
+.data-table tr.pv-file-row th svg { vertical-align: -3px; margin-right: .25rem; }
+.data-table tr.pv-file-row th .muted { font-weight: 400; }
+@media (max-width: 760px) { .stack-table tr.pv-file-row { display: block; border: 0; } .stack-table tr.pv-file-row th { display: block; border-radius: 8px; } }

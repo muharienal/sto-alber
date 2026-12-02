@@ -27,6 +27,21 @@ class ImportBatch extends Model
     }
 
     /**
+     * Semua impor yang diunggah bersamaan dengan impor ini (satu file = satu impor), urut sesuai pilihan file.
+     * Hanya milik pengunggah yang sama; impor tanpa group_key berdiri sendiri.
+     */
+    public function siblings(?string $status = 'preview'): Collection
+    {
+        if (! $this->group_key) {
+            return collect([$this]);
+        }
+
+        return self::where('group_key', $this->group_key)->where('user_id', $this->user_id)
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->orderBy('id')->get();
+    }
+
+    /**
      * STO gagal-baca yang masih perlu ditambahkan manual untuk pengguna ini:
      * dari impor yang sudah disimpan, nomornya belum ada di Master STO.
      *

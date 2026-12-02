@@ -2,7 +2,11 @@
 @php
     $newCount = collect($rows)->where('duplicate', false)->count();
     $dupCount = collect($rows)->where('duplicate', true)->count();
-    $failed = $batch->failed ?? [];
+    $batches = $batches ?? collect([$batch]);
+    $multi = $batches->count() > 1;
+    $failed = $batches->flatMap(fn ($b) => collect($b->failed ?? [])->map(fn ($f) => $f + ['batch_id' => $b->id, 'file' => $b->original_name]))->all();
+    $uploadErrors = (array) session('upload_errors', []);
+    $fileCounts = collect($rows)->countBy('batch_id');
     $failCount = count($failed);
     $needChoice = collect($rows)->where('duplicate', false)->filter(fn ($r) => empty($r['activity']))->count();
     $place = function (?string $address) {
@@ -22,7 +26,11 @@
         <span class="chip-icon tone-blue"><x-icon name="file" :size="20" /></span>
         <div class="titles">
             <h2 id="preview-title">Pratinjau Impor</h2>
-            <p title="{{ $batch->original_name }}">{{ $batch->original_name }}</p>
+            @if($multi)
+                <p title="{{ $batches->pluck('original_name')->implode(', ') }}">{{ $batches->count() }} file · {{ count($rows) }} STO</p>
+            @else
+                <p title="{{ $batch->original_name }}">{{ $batch->original_name }}</p>
+            @endif
         </div>
         <button type="button" class="icon-btn" data-confirm-toggle aria-label="Tutup dan batalkan impor"><x-icon name="x" :size="20" /></button>
     </div>
@@ -41,8 +49,12 @@
             @endif
         </div>
 
+        @if($uploadErrors)
+            <div class="alert alert-warn" role="status"><x-icon name="alert" :size="18" /><div>@foreach($uploadErrors as $e)<p>{{ $e }}</p>@endforeach</div></div>
+        @endif
+
         @if(count($rows) && $newCount === 0)
-            <div class="alert alert-info" role="status"><x-icon name="info" :size="18" /><p>Semua STO di file ini sudah ada di sistem. Tidak ada yang perlu disimpan.</p></div>
+            <div class="alert alert-info" role="status"><x-icon name="info" :size="18" /><p>Semua STO {{ $multi ? 'di file yang diunggah' : 'di file ini' }} sudah ada di sistem. Tidak ada yang perlu disimpan.</p></div>
         @endif
 
         @if($failCount)
@@ -58,8 +70,8 @@
                     @foreach($failed as $f)
                         <li>
                             <span class="sto-no">{{ $f['number'] }}</span>
-                            <span class="fl-msg">{{ $f['message'] }}</span>
-                            <a class="btn btn-ghost btn-sm" href="{{ route('sto.batch-pdf', $batch) }}#page={{ $f['source_page'] }}" target="_blank" rel="noopener"><x-icon name="external" :size="15" />Halaman {{ $f['source_page'] }}</a>
+                            <span class="fl-msg">{{ $f['message'] }}@if($multi)<small class="muted"> · {{ $f['file'] }}</small>@endif</span>
+                            <a class="btn btn-ghost btn-sm" href="{{ route('sto.batch-pdf', $f['batch_id']) }}#page={{ $f['source_page'] }}" target="_blank" rel="noopener"><x-icon name="external" :size="15" />Halaman {{ $f['source_page'] }}</a>
                         </li>
                     @endforeach
                 </ul>
@@ -105,6 +117,9 @@
                     </thead>
                     <tbody>
                         @foreach($rows as $row)
+                            @if($multi && ($loop->first || $rows[$loop->index - 1]['batch_id'] !== $row['batch_id']))
+                                <tr class="pv-file-row"><th colspan="7" scope="colgroup"><x-icon name="file" :size="16" /> {{ $row['file'] }} <span class="muted">· {{ $fileCounts[$row['batch_id']] }} STO</span></th></tr>
+                            @endif
                             @php
                                 [$fromName, $fromAddr] = $place($row['origin']);
                                 [$toName, $toAddr] = $place($row['destination']);
@@ -124,8 +139,8 @@
                                     <div class="pv-sto">
                                         <span class="sto-no">{{ $row['number'] }}</span>
                                         <span>Tanggal <b class="num">{{ $date($row['document_date']) }}</b></span>
-                                        <a href="{{ route('sto.batch-pdf', $batch) }}#page={{ $row['source_page'] }}" target="_blank" rel="noopener">Lihat PDF, halaman {{ $row['source_page'] }}</a>
-                                        <span class="badge {{ $row['duplicate'] ? 'badge-gray' : 'badge-green' }}">{{ $row['duplicate'] ? 'Sudah ada, dilewati' : 'Baru' }}</span>
+                                        <a href="{{ route('sto.batch-pdf', $row['batch_id'] ?? $batch->id) }}#page={{ $row['source_page'] }}" target="_blank" rel="noopener">Lihat PDF, halaman {{ $row['source_page'] }}</a>
+                                        <span class="badge {{ $row['duplicate'] ? 'badge-gray' : 'badge-green' }}">{{ $row['duplicate'] ? ($row['dup_reason'] ?? 'Sudah ada, dilewati') : 'Baru' }}</span>
                                         @foreach($row['notes'] as $note)<p class="notes">{{ $note }}</p>@endforeach
                                     </div>
                                 </td>

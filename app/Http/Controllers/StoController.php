@@ -139,70 +139,89 @@ class StoController extends Controller
      |  Impor PDF (pratinjau, simpan, batal)
      * ------------------------------------------------------------------ */
 
+    /** Batas jumlah PDF dalam satu unggahan. */
+    private const MAX_FILES = 20;
+
+    /**
+     * Unggah satu atau beberapa PDF sekaligus. Setiap file dibaca dan disimpan sebagai impor sendiri
+     * (halaman, STO gagal-baca, dan riwayat tetap menunjuk ke file asalnya), lalu ditampilkan dalam satu pratinjau.
+     */
     public function upload(Request $r, StoPdfParser $parser)
     {
-        $r->validate(['pdf' => 'required|file|mimes:pdf|extensions:pdf|max:10240']);
+        // name="pdf" (satu file) maupun name="pdf[]" (banyak file) sama-sama diterima.
+        $files = array_values(array_filter(\Illuminate\Support\Arr::wrap($r->file('pdf'))));
+        \Illuminate\Support\Facades\Validator::make(['pdf' => $files], [
+            'pdf' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
+            'pdf.*' => ['required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'],
+        ], [], ['pdf.*' => 'file PDF'])->validate();
         ImportCleanup::runIfDue();
 
-        $file = $r->file('pdf');
-        $sha = hash_file('sha256', $file->getRealPath());
-        $name = $file->getClientOriginalName();
-
-        // PDF yang sama masih dalam pratinjau milik pengguna ini: buka pratinjau itu saja.
-        $open = ImportBatch::where('user_id', $r->user()->id)->where('sha256', $sha)
-            ->where('status', 'preview')->where('expires_at', '>', now())->latest()->first();
-        if ($open) {
-            return redirect()->route('sto.preview', $open)->with('success', 'PDF ini sudah dibaca dan masih dalam pratinjau.');
+        // Satu pratinjau aktif per pengguna, agar hasil unggahan lama tidak tercampur dengan yang baru.
+        foreach (ImportBatch::where('user_id', $r->user()->id)->where('status', 'preview')->get() as $old) {
+            Storage::delete($old->path);
+            $old->delete();
         }
 
-        $path = $file->store('sto', 'local');
+        $group = (string) \Illuminate\Support\Str::uuid();
+        $guesser = ActivityGuesser::fromDatabase();
+        $errors = [];
+        $seenSha = [];
+        $first = null;
 
-        // PDF yang pernah diimpor tetap dibaca; STO yang sudah ada ditandai di pratinjau dan dilewati.
-        return $this->readPdf($r, $parser, $path, $name, $sha);
+        foreach ($files as $file) {
+            $name = $file->getClientOriginalName();
+            $sha = hash_file('sha256', $file->getRealPath());
+            if (isset($seenSha[$sha])) {
+                $errors[] = "{$name}: sama persis dengan {$seenSha[$sha]}, dilewati.";
+                continue;
+            }
+            $seenSha[$sha] = $name;
+
+            $path = $file->store('sto', 'local');
+            try {
+                $result = $parser->parse(Storage::path($path));
+            } catch (\Throwable $e) {
+                Storage::delete($path);
+                report($e);
+                $errors[] = $name.': '.($e instanceof \RuntimeException ? $e->getMessage() : 'PDF tidak bisa dibuka. Pastikan file tidak rusak atau terkunci.');
+                continue;
+            }
+
+            try {
+                $batch = ImportBatch::create([
+                    'user_id' => $r->user()->id,
+                    'group_key' => $group,
+                    'original_name' => $name,
+                    'path' => $path,
+                    'sha256' => $sha,
+                    'payload' => array_map(fn ($row) => $this->guessActivity($guesser, $row), $result['rows']),
+                    'warnings' => $result['warnings'],
+                    'failed' => array_map(fn ($f) => array_filter($this->guessActivity($guesser, $f), fn ($v, $k) => $k !== 'activity_candidates' && $v !== null, ARRAY_FILTER_USE_BOTH), $result['failed'] ?? []),
+                    'expires_at' => now()->addHours(24),
+                ]);
+            } catch (\Throwable $e) {
+                Storage::delete($path);
+                throw $e;
+            }
+            $first ??= $batch;
+        }
+
+        if (! $first) {
+            return redirect()->route('sto.index', ['unggah' => 1])->withErrors(['pdf' => $errors]);
+        }
+
+        return redirect()->route('sto.preview', $first)->with('upload_errors', $errors);
     }
 
-    private function readPdf(Request $r, StoPdfParser $parser, string $path, string $name, string $sha)
+    /** Kegiatan ditebak dari isi dokumen dengan kata kunci di Data Master; pengimpor mengecek di pratinjau. */
+    private function guessActivity(ActivityGuesser $guesser, array $row): array
     {
-        try {
-            $result = $parser->parse(Storage::path($path));
-        } catch (\Throwable $e) {
-            Storage::delete($path);
-            report($e);
-
-            return redirect()->route('sto.index', ['unggah' => 1])->withErrors([
-                'pdf' => $e instanceof \RuntimeException ? $e->getMessage() : 'PDF tidak bisa dibuka. Pastikan file tidak rusak atau terkunci.',
-            ]);
+        if (! array_key_exists('activity_hint', $row)) {
+            return $row;
         }
-        // Kegiatan ditebak dari isi dokumen dengan kata kunci di Data Master; pengimpor mengecek di pratinjau.
-        $guesser = ActivityGuesser::fromDatabase();
-        $guess = function (array $row) use ($guesser) {
-            if (! array_key_exists('activity_hint', $row)) {
-                return $row;
-            }
-            $g = $guesser->guess($row['activity_hint']);
+        $g = $guesser->guess($row['activity_hint']);
 
-            return ['activity' => $g['activity'], 'activity_candidates' => $g['candidates']] + $row;
-        };
-        $result['rows'] = array_map($guess, $result['rows']);
-        $result['failed'] = array_map(fn ($f) => array_filter($guess($f), fn ($v, $k) => $k !== 'activity_candidates' && $v !== null, ARRAY_FILTER_USE_BOTH), $result['failed'] ?? []);
-
-        try {
-            $batch = ImportBatch::create([
-                'user_id' => $r->user()->id,
-                'original_name' => $name,
-                'path' => $path,
-                'sha256' => $sha,
-                'payload' => $result['rows'],
-                'warnings' => $result['warnings'],
-                'failed' => $result['failed'] ?? [],
-                'expires_at' => now()->addHours(24),
-            ]);
-        } catch (\Throwable $e) {
-            Storage::delete($path);
-            throw $e;
-        }
-
-        return redirect()->route('sto.preview', $batch);
+        return ['activity' => $g['activity'], 'activity_candidates' => $g['candidates']] + $row;
     }
 
     private function own(Request $r, ImportBatch $batch): void
@@ -215,18 +234,26 @@ class StoController extends Controller
         $this->own($r, $batch);
         abort_unless($batch->status === 'preview' && $batch->expires_at->isFuture(), 410, 'Pratinjau tidak berlaku.');
 
+        // Semua file dari unggahan yang sama, masing-masing dengan barisnya sendiri.
+        $batches = $batch->siblings();
+        $numbers = $batches->flatMap(fn ($b) => array_column($b->payload ?? [], 'number'))->all();
+        $existing = array_flip(Sto::whereIn('number', $numbers)->pluck('number')->all());
         $seen = [];
-        $numbers = array_column($batch->payload, 'number');
-        $existing = Sto::whereIn('number', $numbers)->pluck('number')->all();
-        $rows = array_map(function ($row) use (&$seen, $existing) {
-            $row['duplicate'] = isset($seen[$row['number']]) || in_array($row['number'], $existing, true);
-            $seen[$row['number']] = true;
-
-            return $row;
-        }, $batch->payload);
+        $rows = [];
+        foreach ($batches as $b) {
+            foreach ($b->payload ?? [] as $row) {
+                $row['batch_id'] = $b->id;
+                $row['file'] = $b->original_name;
+                $row['dup_reason'] = isset($existing[$row['number']]) ? 'Sudah ada, dilewati'
+                    : (isset($seen[$row['number']]) ? 'Sama dengan '.$seen[$row['number']].', dilewati' : null);
+                $row['duplicate'] = $row['dup_reason'] !== null;
+                $seen[$row['number']] ??= $b->original_name;
+                $rows[] = $row;
+            }
+        }
 
         // Pratinjau tampil sebagai modal di atas halaman Master STO.
-        return view('sto.index', $this->indexData($r) + ['batch' => $batch, 'rows' => $rows]);
+        return view('sto.index', $this->indexData($r) + ['batch' => $batch, 'batches' => $batches, 'rows' => $rows]);
     }
 
     public function commit(Request $r, ImportBatch $batch)
@@ -234,6 +261,8 @@ class StoController extends Controller
         $this->own($r, $batch);
 
         $userId = $r->user()->id;
+        $batches = $batch->siblings(null);
+        $live = $batches->where('status', 'preview')->filter(fn ($b) => $b->expires_at->isFuture());
 
         // Kegiatan dan kelompok alat per STO dari pratinjau. Kegiatan wajib untuk setiap STO baru.
         $activities = Activity::where('is_active', true)->pluck('name')->all();
@@ -242,40 +271,48 @@ class StoController extends Controller
         $groupChoices = array_filter((array) $r->input('group', []), fn ($v) => in_array((string) $v, $groups, true));
         $activityOf = fn (array $row) => $choices[$row['number']] ?? (in_array($row['activity'] ?? null, $activities, true) ? $row['activity'] : null);
         $groupOf = fn (array $row) => isset($groupChoices[$row['number']]) ? (int) $groupChoices[$row['number']] : null;
-        $existing = Sto::whereIn('number', array_column($batch->payload ?? [], 'number'))->pluck('number')->all();
-        $missing = collect($batch->payload ?? [])->reject(fn ($row) => in_array($row['number'], $existing, true) || $activityOf($row))->pluck('number');
-        if ($missing->isNotEmpty() && $batch->status === 'preview' && $batch->expires_at->isFuture()) {
+
+        $allRows = $live->flatMap(fn ($b) => $b->payload ?? []);
+        $existing = Sto::whereIn('number', $allRows->pluck('number'))->pluck('number')->all();
+        $missing = $allRows->reject(fn ($row) => in_array($row['number'], $existing, true) || $activityOf($row))->pluck('number')->unique();
+        if ($missing->isNotEmpty() && $live->isNotEmpty()) {
             return redirect()->route('sto.preview', $batch)->withInput()->withErrors([
                 'activity' => 'Pilih kegiatan untuk STO '.$missing->implode(', ').'.',
             ]);
         }
 
-        return Cache::lock('sto-import-global', 120)->block(5, function () use ($batch, $userId, $activityOf, $groupOf) {
-            $counts = DB::transaction(function () use ($batch, $userId, $activityOf, $groupOf) {
-                $b = ImportBatch::whereKey($batch->id)->lockForUpdate()->firstOrFail();
-                abort_unless($b->status === 'preview' && $b->expires_at->isFuture(), 410, 'Pratinjau tidak berlaku.');
+        return Cache::lock('sto-import-global', 120)->block(5, function () use ($batches, $userId, $activityOf, $groupOf) {
+            $counts = DB::transaction(function () use ($batches, $userId, $activityOf, $groupOf) {
+                $locked = ImportBatch::whereKey($batches->pluck('id'))->orderBy('id')->lockForUpdate()->get();
+                abort_unless($locked->isNotEmpty() && $locked->every(fn ($b) => $b->status === 'preview' && $b->expires_at->isFuture()), 410, 'Pratinjau tidak berlaku.');
                 $saved = 0;
                 $skip = 0;
-                foreach ($b->payload as $row) {
-                    if (Sto::where('number', $row['number'])->exists()) {
-                        $skip++;
-                        continue;
+                $failed = 0;
+                // Setiap STO disimpan dengan file dan halaman asalnya sendiri.
+                foreach ($locked as $b) {
+                    foreach ($b->payload as $row) {
+                        if (Sto::where('number', $row['number'])->exists()) {
+                            $skip++;
+                            continue;
+                        }
+                        $activity = $activityOf($row);
+                        abort_unless($activity, 422, 'Kegiatan STO '.$row['number'].' belum dipilih.');
+                        $data = Arr::only($row, ['number', 'document_date', 'origin', 'destination', 'total', 'source_page', ...StoPdfParser::INFO_FIELDS]);
+                        $sto = Sto::create($data + ['activity' => $activity, 'equipment_group_id' => $groupOf($row), 'import_batch_id' => $b->id, 'created_by' => $userId, 'updated_by' => $userId]);
+                        $sto->items()->createMany($row['items']);
+                        $how = $activity === ($row['activity'] ?? null) ? 'ditebak dari dokumen, dicek pengimpor' : 'dipilih pengimpor';
+                        StoActivity::record($sto, 'imported', [], $b->original_name.' · halaman '.$row['source_page'].' · kegiatan '.$activity.' '.$how);
+                        $saved++;
                     }
-                    $activity = $activityOf($row);
-                    abort_unless($activity, 422, 'Kegiatan STO '.$row['number'].' belum dipilih.');
-                    $data = Arr::only($row, ['number', 'document_date', 'origin', 'destination', 'total', 'source_page', ...StoPdfParser::INFO_FIELDS]);
-                    $sto = Sto::create($data + ['activity' => $activity, 'equipment_group_id' => $groupOf($row), 'import_batch_id' => $b->id, 'created_by' => $userId, 'updated_by' => $userId]);
-                    $sto->items()->createMany($row['items']);
-                    $how = $activity === ($row['activity'] ?? null) ? 'ditebak dari dokumen, dicek pengimpor' : 'dipilih pengimpor';
-                    StoActivity::record($sto, 'imported', [], $b->original_name.' · halaman '.$row['source_page'].' · kegiatan '.$activity.' '.$how);
-                    $saved++;
+                    $failed += count($b->failed ?? []);
+                    $b->update(['status' => 'committed', 'payload' => []]);
                 }
-                $b->update(['status' => 'committed', 'payload' => []]);
 
-                return [$saved, $skip, count($b->failed ?? [])];
+                return [$saved, $skip, $failed, $locked->count()];
             });
 
-            $message = "{$counts[0]} STO disimpan.".($counts[1] ? " {$counts[1]} duplikat dilewati." : '')
+            $message = "{$counts[0]} STO disimpan".($counts[3] > 1 ? " dari {$counts[3]} file" : '').'.'
+                .($counts[1] ? " {$counts[1]} duplikat dilewati." : '')
                 .($counts[2] ? " {$counts[2]} STO gagal dibaca bisa ditambahkan manual." : '');
 
             return redirect()->route('sto.index')->with('success', $message);
@@ -308,10 +345,12 @@ class StoController extends Controller
     {
         $this->own($r, $batch);
         DB::transaction(function () use ($batch) {
-            $b = ImportBatch::whereKey($batch->id)->lockForUpdate()->firstOrFail();
-            abort_unless($b->status === 'preview', 409);
-            Storage::delete($b->path);
-            $b->delete();
+            $all = ImportBatch::whereKey($batch->siblings(null)->pluck('id'))->lockForUpdate()->get();
+            abort_unless($all->every(fn ($b) => $b->status === 'preview'), 409);
+            foreach ($all as $b) {
+                Storage::delete($b->path);
+                $b->delete();
+            }
         });
 
         return redirect()->route('sto.index')->with('success', 'Pratinjau ditutup. Tidak ada yang disimpan.');
