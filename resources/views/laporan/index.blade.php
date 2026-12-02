@@ -14,7 +14,6 @@
     <div>
         <span class="eyebrow">PO STO per kelompok alat</span>
         <h1>Laporan {{ $month->translatedFormat('F Y') }}</h1>
-        <p class="lead">STO dikelompokkan per kelompok alat, seperti sheet bulanan POSTO.</p>
     </div>
     <div class="head-actions no-print">
         <a class="btn btn-secondary" href="{{ route('laporan.export', $q([])) }}"><x-icon name="download" :size="16" />Unduh Excel</a>
@@ -138,6 +137,6 @@
             </div>
         </section>
     @endforeach
-    <p class="hint">Tonase dihitung dari satuan yang punya faktor ton di menu <a href="{{ route('master.show', 'satuan') }}">Satuan</a> ({{ \App\Support\Tonnage::countedText() }}). Laba hanya dari STO yang HPP-nya sudah diisi. Isi HPP dan kelompok lewat <a href="{{ route('sto.index', ['mode' => 'isi', 'dari' => $month->toDateString(), 'sampai' => $month->copy()->endOfMonth()->toDateString()]) }}">Lengkapi cepat</a>.</p>
+    <p class="hint rekap-note">Tonase dari satuan {{ \App\Support\Tonnage::countedText() }} (atur di menu <a href="{{ route('master.show', 'satuan') }}">Satuan</a>). HPP dan kelompok yang kosong bisa diisi lewat <a href="{{ route('sto.index', ['mode' => 'isi']) }}">Lengkapi cepat</a>.</p>
 @endif
 @endsection

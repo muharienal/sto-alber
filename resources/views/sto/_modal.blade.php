@@ -255,7 +255,7 @@
 
     {{-- ===== Footer: ubah ===== --}}
     <div class="modal-foot" data-edit>
-        <p class="note">Biaya = Qty × Tarif, dihitung otomatis.</p>
+        <span></span>
         <div class="foot-actions">
             <button type="button" class="btn btn-secondary" data-edit-cancel>Batal</button>
             <button type="submit" form="form-{{ $id }}" class="btn btn-primary" data-submit data-loading-text="Menyimpan…"><x-icon name="check" :size="18" /><span>Simpan</span></button>

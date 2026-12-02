@@ -7,7 +7,7 @@
 <div class="page-head">
     <div>
         <h1>Sampah</h1>
-        <p class="lead">STO yang dihapus. Pulihkan bila terhapus tidak sengaja, atau hapus permanen.</p>
+        <p class="lead">STO yang dihapus masih bisa dipulihkan.</p>
     </div>
 </div>
 

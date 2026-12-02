@@ -9,7 +9,6 @@
 <div class="page-head">
     <div>
         <h1>Akun</h1>
-        <p class="lead">Profil dan password akun Anda.</p>
     </div>
 </div>
 

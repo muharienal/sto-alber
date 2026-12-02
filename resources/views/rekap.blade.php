@@ -17,7 +17,7 @@
 <div class="page-head">
     <div>
         <h1>Rekap</h1>
-        <p class="lead">{{ $period->label() }} · menurut tanggal STO</p>
+        <p class="lead">{{ $period->label() }}</p>
     </div>
     <div class="head-actions no-print">
         <button type="button" class="btn btn-secondary" data-print><x-icon name="file" :size="16" />Cetak / Simpan PDF</button>
@@ -90,6 +90,6 @@
             </div>
         </section>
     </div>
-    <p class="hint rekap-note">Tonase dihitung dari satuan yang punya faktor ton di menu <a href="{{ route('master.show', 'satuan') }}">Satuan</a> ({{ \App\Support\Tonnage::countedText() }}). Satuan lain tetap dihitung biayanya, tetapi tidak masuk tonase. Laba hanya dari STO yang HPP-nya sudah diisi.</p>
+    <p class="hint rekap-note">Tonase dari satuan {{ \App\Support\Tonnage::countedText() }} (atur di menu <a href="{{ route('master.show', 'satuan') }}">Satuan</a>).</p>
 @endif
 @endsection

@@ -94,11 +94,11 @@
     <div class="form-grid">
         <div class="field">
             <label class="field-label" for="{{ $formId }}-origin">Asal (dari / muat)</label>
-            <textarea class="textarea {{ $bag->has('origin') ? 'is-invalid' : '' }}" id="{{ $formId }}-origin" name="origin" rows="3" maxlength="1000" required placeholder="Nama gudang/pelabuhan di baris pertama, alamat di baris berikutnya">{{ $val('origin', $sto?->origin ?? '') }}</textarea>
+            <textarea class="textarea {{ $bag->has('origin') ? 'is-invalid' : '' }}" id="{{ $formId }}-origin" name="origin" rows="3" maxlength="1000" required placeholder="Nama gudang, lalu alamat di baris berikutnya">{{ $val('origin', $sto?->origin ?? '') }}</textarea>
         </div>
         <div class="field">
             <label class="field-label" for="{{ $formId }}-destination">Tujuan (ke / bongkar)</label>
-            <textarea class="textarea {{ $bag->has('destination') ? 'is-invalid' : '' }}" id="{{ $formId }}-destination" name="destination" rows="3" maxlength="1000" required placeholder="Nama gudang/pelabuhan di baris pertama, alamat di baris berikutnya">{{ $val('destination', $sto?->destination ?? '') }}</textarea>
+            <textarea class="textarea {{ $bag->has('destination') ? 'is-invalid' : '' }}" id="{{ $formId }}-destination" name="destination" rows="3" maxlength="1000" required placeholder="Nama gudang, lalu alamat di baris berikutnya">{{ $val('destination', $sto?->destination ?? '') }}</textarea>
         </div>
     </div>
 
@@ -119,7 +119,7 @@
         <div class="items-total"><span>Total biaya</span><strong>Rp <span data-total>0</span></strong></div>
     </div>
 
-    <h3 class="form-section">Boleh diisi nanti <small>bisa juga lewat Lengkapi cepat</small></h3>
+    <h3 class="form-section">Boleh diisi nanti</h3>
     <div class="form-grid form-grid-3">
         <div class="field">
             <label class="field-label" for="{{ $formId }}-soj">SOJ <span class="optional">(status finish)</span></label>
@@ -132,7 +132,6 @@
         <div class="field">
             <label class="field-label" for="{{ $formId }}-hpp">HPP (Rp)</label>
             <input class="input num {{ $bag->has('hpp') ? 'is-invalid' : '' }}" id="{{ $formId }}-hpp" name="hpp" value="{{ $val('hpp', $sto ? \App\Support\Format::numberInput($sto->hpp) : '') }}" inputmode="decimal" autocomplete="off" placeholder="mis. 3.500.000" data-money>
-            <span class="hint">Laba = Total biaya − HPP.</span>
         </div>
     </div>
 </form>

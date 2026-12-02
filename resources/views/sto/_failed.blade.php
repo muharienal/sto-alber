@@ -7,7 +7,7 @@
 {{-- Ringkas di halaman: satu baris pemberitahuan. Daftarnya dibuka di popup agar halaman tidak penuh. --}}
 <div class="failed-bar" role="status">
     <span class="chip-icon tone-red"><x-icon name="file-alert" :size="18" /></span>
-    <p><strong>{{ $failCount }} STO belum tersimpan</strong> <span>karena PDF-nya tidak terbaca lengkap. Tambahkan manual dari daftar.</span></p>
+    <p><strong>{{ $failCount }} STO belum tersimpan</strong> <span>karena PDF-nya tidak terbaca lengkap.</span></p>
     <button type="button" class="btn btn-secondary btn-sm" data-dialog-open="failed-modal">Lihat daftar<span class="btn-count">{{ $failCount }}</span></button>
 </div>
 
@@ -16,7 +16,7 @@
         <span class="chip-icon tone-red"><x-icon name="file-alert" :size="20" /></span>
         <div class="titles">
             <h2 id="failed-panel-title">{{ $failCount }} STO belum tersimpan</h2>
-            <p>Klik <b>Tambah manual</b>: form terbuka dengan bagian yang sudah terbaca. Lengkapi sisanya sambil melihat halaman PDF.</p>
+            <p>Klik <b>Tambah manual</b>, lalu lengkapi sambil melihat halaman PDF-nya.</p>
         </div>
         <button type="button" class="icon-btn" data-dialog-close aria-label="Tutup"><x-icon name="x" :size="20" /></button>
     </div>
@@ -65,7 +65,7 @@
     @endforeach
     </div>
     <div class="modal-foot">
-        <p class="note">STO yang sudah ditambahkan otomatis hilang dari daftar ini.</p>
+        <span></span>
         <div class="foot-actions"><button type="button" class="btn btn-secondary" data-dialog-close>Tutup</button></div>
     </div>
 </dialog>

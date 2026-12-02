@@ -19,7 +19,7 @@ class StoFlowTest extends TestCase {
   $this->actingAs($u)->post('/sto/upload',['pdf'=>UploadedFile::fake()->createWithContent('test.pdf',"%PDF-1.4\n%%EOF")])->assertRedirect();$this->assertDatabaseCount('stos',0);$this->assertDatabaseCount('import_batches',1);
  }
  public function test_duplicate_commit_and_repeat_submission(): void {
-  $u=$this->user();$batch=$this->batch($u);$this->actingAs($u)->get(route('sto.preview',$batch))->assertOk()->assertSee('Duplikat');
+  $u=$this->user();$batch=$this->batch($u);$this->actingAs($u)->get(route('sto.preview',$batch))->assertOk()->assertSee('STO baru');
   $this->post(route('sto.commit',$batch))->assertRedirect(route('sto.index'));$this->assertDatabaseCount('stos',1);$this->assertDatabaseCount('sto_items',1);
   $this->post(route('sto.commit',$batch))->assertStatus(410);$batch2=$this->batch($u);$this->post(route('sto.commit',$batch2))->assertRedirect();$this->assertDatabaseCount('stos',1);
  }
@@ -276,7 +276,7 @@ class StoFlowTest extends TestCase {
   $this->post(route('sto.failed.dismiss',$b))->assertRedirect();$this->assertNull($b->fresh()->failed);
   $this->actingAs($this->user('other'))->post(route('sto.failed.dismiss',$b))->assertForbidden();
  }
- public function test_same_pdf_is_detected_before_reading_again(): void {
+ public function test_same_pdf_is_read_again_and_existing_stos_are_marked_in_preview(): void {
   Storage::fake('local');$u=$this->user();
   $this->mock(StoPdfParser::class,fn($m)=>$m->shouldReceive('parse')->twice()->andReturn(['rows'=>[$this->row()],'warnings'=>[],'failed'=>[]]));
   $pdf=fn()=>UploadedFile::fake()->createWithContent('sama.pdf',"%PDF-1.4 isi sama\n%%EOF");
@@ -284,19 +284,10 @@ class StoFlowTest extends TestCase {
   // masih dalam pratinjau -> langsung ke pratinjau yang sama, tidak dibaca ulang
   $this->post('/sto/upload',['pdf'=>$pdf()])->assertRedirect(route('sto.preview',$first));$this->assertSame(1,ImportBatch::count());
   $this->post(route('sto.commit',$first));
-  // sudah diimpor -> ditahan, muncul peringatan
-  $this->post('/sto/upload',['pdf'=>$pdf()])->assertRedirect(route('sto.index',['unggah'=>1]))->assertSessionHas('pdf_duplicate');
-  $this->assertSame(1,ImportBatch::count());
-  $this->get(route('sto.index',['unggah'=>1]))->assertSee('PDF ini sudah pernah diimpor.')->assertSee('(1 STO)');
-  $held=session('pdf_duplicate')['path'];Storage::assertExists($held);
-  // tetap baca -> pratinjau baru
-  $this->post(route('sto.upload.anyway'))->assertRedirect();$this->assertSame(2,ImportBatch::count());$this->assertNull(session('pdf_duplicate'));
-  $this->post(route('sto.upload.anyway'))->assertStatus(410);
-  // batal -> file ditahan dihapus
-  $this->post('/sto/upload',['pdf'=>$pdf()]);   // pratinjau kedua masih aktif -> diarahkan ke sana
-  ImportBatch::where('status','preview')->update(['status'=>'committed']);
-  $this->post('/sto/upload',['pdf'=>$pdf()])->assertSessionHas('pdf_duplicate');$held=session('pdf_duplicate')['path'];
-  $this->post(route('sto.upload.discard'))->assertRedirect(route('sto.index'));Storage::assertMissing($held);
+  // sudah diimpor -> tetap dibaca tanpa peringatan; di pratinjau STO-nya ditandai sudah ada
+  $this->post('/sto/upload',['pdf'=>$pdf()])->assertRedirect();
+  $second=ImportBatch::latest('id')->firstOrFail();$this->assertNotSame($first->id,$second->id);
+  $this->get(route('sto.preview',$second))->assertSee('Sudah ada, dilewati')->assertSee('Semua STO di file ini sudah ada')->assertDontSee('pernah diimpor');
  }
  public function test_search_by_item_period_filter_and_sort(): void {
   $u=$this->user();$this->actingAs($u);

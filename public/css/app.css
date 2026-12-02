@@ -1052,3 +1052,6 @@ body.is-loading, body.is-loading * { cursor: progress !important; }
 .failed-body { padding: 0 !important; }
 .failed-body .failed-group + .failed-group { border-top: 6px solid #F4F4F5; }
 @media (max-width: 560px) { .failed-bar p span { display: none; } }
+.upload-body { display: grid; gap: 14px; }
+.upload-body .dropzone { min-height: 200px; }
+.upload-note { margin: 0; text-align: center; font-size: 12.5px; color: var(--faint); }

@@ -110,7 +110,6 @@ class StoController extends Controller
             'dialogStos' => $dialogStos,
             'incompleteCount' => Sto::incomplete()->count(),
             'failedRows' => ImportBatch::pendingFailedFor($r->user()),
-            'duplicatePdf' => session('pdf_duplicate'),
             'sorts' => self::SORTS,
         ];
     }
@@ -158,41 +157,8 @@ class StoController extends Controller
 
         $path = $file->store('sto', 'local');
 
-        // PDF yang sama pernah diimpor: tahan dulu, tanyakan apakah tetap ingin dibaca.
-        $done = ImportBatch::with('user')->where('sha256', $sha)->where('status', 'committed')->latest()->first();
-        if ($done) {
-            session()->put('pdf_duplicate', [
-                'path' => $path, 'name' => $name, 'sha' => $sha,
-                'imported_at' => $done->updated_at->format('d/m/Y H:i'),
-                'by' => $done->user?->name,
-                'original' => $done->original_name,
-                'count' => $done->stos()->withTrashed()->count(),
-            ]);
-
-            return redirect()->route('sto.index', ['unggah' => 1]);
-        }
-
+        // PDF yang pernah diimpor tetap dibaca; STO yang sudah ada ditandai di pratinjau dan dilewati.
         return $this->readPdf($r, $parser, $path, $name, $sha);
-    }
-
-    /** Lanjutkan membaca PDF yang ditahan karena pernah diimpor. */
-    public function uploadAnyway(Request $r, StoPdfParser $parser)
-    {
-        $held = session()->pull('pdf_duplicate');
-        abort_unless(is_array($held) && str_starts_with((string) ($held['path'] ?? ''), 'sto/') && Storage::exists($held['path']), 410, 'Unggahan sudah tidak tersedia. Pilih PDF lagi.');
-
-        return $this->readPdf($r, $parser, $held['path'], $held['name'], $held['sha']);
-    }
-
-    /** Batal membaca PDF yang ditahan: hapus filenya. */
-    public function uploadDiscard()
-    {
-        $held = session()->pull('pdf_duplicate');
-        if (is_array($held) && str_starts_with((string) ($held['path'] ?? ''), 'sto/')) {
-            Storage::delete($held['path']);
-        }
-
-        return redirect()->route('sto.index');
     }
 
     private function readPdf(Request $r, StoPdfParser $parser, string $path, string $name, string $sha)
@@ -351,7 +317,7 @@ class StoController extends Controller
             $b->delete();
         });
 
-        return redirect()->route('sto.index')->with('success', 'Impor dibatalkan.');
+        return redirect()->route('sto.index')->with('success', 'Pratinjau ditutup. Tidak ada yang disimpan.');
     }
 
     /* ------------------------------------------------------------------

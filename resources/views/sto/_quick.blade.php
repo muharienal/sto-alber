@@ -70,7 +70,7 @@
     </div>
 
     <div class="quick-bar">
-        <span class="quick-status" data-quick-status aria-live="polite">Tekan Enter untuk pindah ke kolom berikutnya.</span>
+        <span class="quick-status" data-quick-status aria-live="polite">Enter: pindah ke kolom berikutnya</span>
         <button type="submit" class="btn btn-cta" data-submit data-loading-text="Menyimpan…"><x-icon name="check" :size="18" /><span>Simpan semua</span></button>
     </div>
 </form>

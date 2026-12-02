@@ -59,7 +59,7 @@
             <label class="field-label" for="user-create-password2">Ulangi password</label>
             <input class="input" type="password" id="user-create-password2" name="password_confirmation" autocomplete="new-password" required>
         </div>
-        <p class="hint">Minimal 6 karakter. Pengguna bisa menggantinya sendiri di menu Akun &amp; Password.</p>
+        <p class="hint">Minimal 6 karakter.</p>
     </form>
     <div class="modal-foot">
         <span></span>

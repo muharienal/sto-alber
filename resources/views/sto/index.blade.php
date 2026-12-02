@@ -20,7 +20,6 @@
 <div class="page-head">
     <div>
         <h1>Master STO</h1>
-        <p class="lead">Semua STO. Klik nomor STO untuk melihat detail atau melengkapi datanya.</p>
     </div>
     <div class="head-actions">
         <button type="button" class="btn btn-secondary" data-dialog-open="create-sto"><x-icon name="plus" :size="16" />Tambah STO</button>
@@ -37,7 +36,7 @@
 <div class="card-head">
     <div>
         <h2 id="list-title">{{ $quick ? 'Lengkapi cepat: SOJ, MMJ, kelompok, HPP' : 'Daftar STO' }} <span class="count-pill">{{ number_format($stos->total(), 0, ',', '.') }} STO</span></h2>
-        @if($quick)<p>Hanya kolom yang diubah yang disimpan.</p>@endif
+
     </div>
     <div class="head-actions">
         @if($quick)
@@ -129,7 +128,7 @@
         <span class="chip-icon tone-orange"><x-icon name="plus" :size="20" /></span>
         <div class="titles">
             <h2 id="create-sto-title">Tambah STO</h2>
-            <p>Isi sesuai dokumen STO. Bagian paling bawah boleh menyusul.</p>
+            <p>Isi sesuai dokumen STO.</p>
         </div>
         <button type="button" class="icon-btn" data-dialog-close aria-label="Tutup"><x-icon name="x" :size="20" /></button>
     </div>
@@ -150,7 +149,7 @@
         ])
     </div>
     <div class="modal-foot">
-        <p class="note">Biaya = Qty × Tarif, dihitung otomatis.</p>
+        <span></span>
         <div class="foot-actions">
             <button type="button" class="btn btn-secondary" data-dialog-close>Batal</button>
             <button type="submit" form="form-create-sto" class="btn btn-primary" data-submit data-loading-text="Menyimpan…"><x-icon name="check" :size="18" /><span>Simpan</span></button>

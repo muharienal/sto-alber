@@ -47,6 +47,7 @@ class ImportBatch extends Model
         return $batches->flatMap(fn (self $b) => collect($b->failed)
             ->reject(fn (array $row) => isset($existing[$row['number']]))
             ->map(fn (array $row) => ['batch' => $b, 'row' => $row]))
+            ->unique(fn (array $f) => $f['row']['number']) // PDF yang sama diunggah lagi: tampil sekali (yang terbaru)
             ->values();
     }
 }

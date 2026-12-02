@@ -22,25 +22,28 @@
         <span class="chip-icon tone-blue"><x-icon name="file" :size="20" /></span>
         <div class="titles">
             <h2 id="preview-title">Pratinjau Impor</h2>
-            <p title="{{ $batch->original_name }}">{{ $batch->original_name }} · belum tersimpan</p>
+            <p title="{{ $batch->original_name }}">{{ $batch->original_name }}</p>
         </div>
         <button type="button" class="icon-btn" data-confirm-toggle aria-label="Tutup dan batalkan impor"><x-icon name="x" :size="20" /></button>
     </div>
 
     <div class="modal-body">
         <div class="summary">
-            <div><span class="chip-icon tone-dark"><x-icon name="layers" :size="20" /></span><div><strong>{{ count($rows) }}</strong><span>STO terbaca</span></div></div>
-            <div><span class="chip-icon tone-green"><x-icon name="check-circle" :size="20" /></span><div><strong>{{ $newCount }}</strong><span>Akan disimpan</span></div></div>
-            <div><span class="chip-icon {{ $dupCount ? 'tone-amber' : 'tone-gray' }}"><x-icon :name="$dupCount ? 'alert' : 'shield'" :size="20" /></span><div><strong>{{ $dupCount }}</strong><span>Duplikat (dilewati)</span></div></div>
+            <div><span class="chip-icon tone-green"><x-icon name="check-circle" :size="20" /></span><div><strong>{{ $newCount }}</strong><span>STO baru</span></div></div>
+            @if($dupCount)
+                <div><span class="chip-icon tone-gray"><x-icon name="shield" :size="20" /></span><div><strong>{{ $dupCount }}</strong><span>Sudah ada, dilewati</span></div></div>
+            @endif
             @if($needChoice)
-                <div class="is-attn"><span class="chip-icon tone-amber"><x-icon name="edit" :size="20" /></span><div><strong>{{ $needChoice }}</strong><span>Kegiatan perlu dipilih</span></div></div>
+                <div class="is-attn"><span class="chip-icon tone-amber"><x-icon name="edit" :size="20" /></span><div><strong>{{ $needChoice }}</strong><span>Kegiatan belum dipilih</span></div></div>
             @endif
             @if($failCount)
                 <div><span class="chip-icon tone-red"><x-icon name="file-alert" :size="20" /></span><div><strong>{{ $failCount }}</strong><span>Gagal dibaca</span></div></div>
             @endif
         </div>
 
-
+        @if(count($rows) && $newCount === 0)
+            <div class="alert alert-info" role="status"><x-icon name="info" :size="18" /><p>Semua STO di file ini sudah ada di sistem. Tidak ada yang perlu disimpan.</p></div>
+        @endif
 
         @if($failCount)
             <section class="failed-box" aria-labelledby="failed-title">
@@ -48,7 +51,7 @@
                     <x-icon name="file-alert" :size="18" />
                     <div>
                         <strong id="failed-title">{{ $failCount }} STO gagal dibaca</strong>
-                        <p>Tidak ikut tersimpan otomatis. Setelah klik Simpan, STO ini muncul di Master STO dengan tombol <b>Tambah manual</b> yang sudah terisi dari bagian yang terbaca.</p>
+                        <p>Tidak ikut tersimpan. Nanti bisa ditambah manual dari Master STO.</p>
                     </div>
                 </div>
                 <ul class="failed-list">
@@ -67,12 +70,9 @@
         @error('activity')
             <div class="alert alert-error" role="alert"><x-icon name="alert" :size="18" /><p>{{ $message }}</p></div>
         @enderror
+        @if($newCount)
         <div class="pv-choose {{ $needChoice ? '' : 'is-calm' }}" role="group" aria-label="Isi sekaligus">
-            <x-icon name="info" :size="18" />
-            <p>
-                @if($needChoice)<strong>{{ $needChoice }} STO belum ada kegiatannya.</strong> Dokumen tidak memberi petunjuk yang jelas.@else Kegiatan sudah ditebak dari isi dokumen. @endif
-                Cek kolom <b>Kegiatan</b> dan pilih <b>Kelompok alat</b>. Isi sekaligus untuk baris yang masih kosong:
-            </p>
+            <p>Isi sekaligus yang masih kosong:</p>
             <span class="pv-choose-btns">
                 <select class="select input-sm" data-fill-select="activity" aria-label="Kegiatan untuk baris kosong">
                     <option value="">Kegiatan…</option>
@@ -82,12 +82,13 @@
                     <option value="">Kelompok alat…</option>
                     @foreach($groupOptions as $g)<option value="{{ $g->id }}">{{ $g->label() }}</option>@endforeach
                 </select>
-                <button type="button" class="btn btn-secondary btn-sm" data-fill-empty>Isi yang kosong</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-fill-empty>Isi</button>
             </span>
             @if($groupOptions->isEmpty())
-                <p class="pv-nogroup">Belum ada kelompok alat. Tambahkan di menu <a href="{{ route('master.show', 'kelompok') }}" target="_blank" rel="noopener">Kelompok Alat</a>, lalu muat ulang halaman ini.</p>
+                <p class="pv-nogroup">Belum ada kelompok alat. Buat di menu <a href="{{ route('master.show', 'kelompok') }}" target="_blank" rel="noopener">Kelompok Alat</a>.</p>
             @endif
         </div>
+        @endif
         <div class="table-card">
             <div class="table-scroll" tabindex="0" role="region" aria-label="Hasil bacaan PDF">
                 <table class="data-table compact stack-table pv-table">
@@ -124,7 +125,7 @@
                                         <span class="sto-no">{{ $row['number'] }}</span>
                                         <span>Tanggal <b class="num">{{ $date($row['document_date']) }}</b></span>
                                         <a href="{{ route('sto.batch-pdf', $batch) }}#page={{ $row['source_page'] }}" target="_blank" rel="noopener">Lihat PDF, halaman {{ $row['source_page'] }}</a>
-                                        <span class="badge {{ $row['duplicate'] ? 'badge-amber' : 'badge-green' }}">{{ $row['trashed'] ?? false ? 'Ada di Sampah, dilewati' : ($row['duplicate'] ? 'Sudah ada, dilewati' : 'Baru') }}</span>
+                                        <span class="badge {{ $row['duplicate'] ? 'badge-gray' : 'badge-green' }}">{{ $row['trashed'] ?? false ? 'Ada di Sampah, dilewati' : ($row['duplicate'] ? 'Sudah ada, dilewati' : 'Baru') }}</span>
                                         @foreach($row['notes'] as $note)<p class="notes">{{ $note }}</p>@endforeach
                                     </div>
                                 </td>
@@ -144,11 +145,11 @@
                                         </select>
                                         <small class="pv-hint {{ $row['activity'] ? 'is-warn' : '' }}">
                                             @if($row['activity'])
-                                                Ditebak dari isi dokumen. Mohon dicek.
+                                                Ditebak dari dokumen, cek lagi
                                             @elseif(count($cands))
-                                                Kemungkinan: {{ implode(' / ', $cands) }}. Pilih yang sesuai.
+                                                Mungkin: {{ implode(' / ', $cands) }}
                                             @else
-                                                Tidak ada petunjuk di dokumen. Pilih sendiri.
+                                                Pilih sendiri
                                             @endif
                                         </small>
                                         <select class="select pv-group" name="group[{{ $row['number'] }}]" form="commit-form" aria-label="Kelompok alat STO {{ $row['number'] }}">
@@ -196,19 +197,29 @@
 
     <div class="modal-foot">
         <div class="foot-main">
-            <p class="note">Berlaku sampai {{ $batch->expires_at->format('d/m/Y H:i') }}.</p>
-            <div class="foot-actions">
-                <button type="button" class="btn btn-secondary" data-confirm-toggle>Batalkan</button>
-                <form id="commit-form" method="post" action="{{ route('sto.commit', $batch) }}" data-loading>
-                    @csrf
-                    <button type="submit" class="btn btn-primary" data-submit data-loading-text="Menyimpan…" @disabled($newCount === 0 && $failCount === 0)>
-                        <x-icon name="check" :size="18" /><span>{{ $newCount > 0 ? 'Simpan '.$newCount.' STO' : ($failCount ? 'Lanjut ke tambah manual' : 'Tidak ada STO baru') }}</span>
-                    </button>
-                </form>
-            </div>
+            @if($newCount === 0 && $failCount === 0)
+                <span></span>
+                <div class="foot-actions">
+                    <form method="post" action="{{ route('sto.cancel', $batch) }}" data-loading>
+                        @csrf @method('DELETE')
+                        <button type="submit" class="btn btn-primary" data-submit data-loading-text="Menutup…"><span>Tutup</span></button>
+                    </form>
+                </div>
+            @else
+                <p class="note">Belum tersimpan.</p>
+                <div class="foot-actions">
+                    <button type="button" class="btn btn-secondary" data-confirm-toggle>Batalkan</button>
+                    <form id="commit-form" method="post" action="{{ route('sto.commit', $batch) }}" data-loading>
+                        @csrf
+                        <button type="submit" class="btn btn-primary" data-submit data-loading-text="Menyimpan…">
+                            <x-icon name="check" :size="18" /><span>{{ $newCount > 0 ? 'Simpan '.$newCount.' STO' : 'Lanjut ke tambah manual' }}</span>
+                        </button>
+                    </form>
+                </div>
+            @endif
         </div>
         <div class="foot-confirm">
-            <p><strong>Batalkan impor?</strong> Hasil bacaan dibuang dan PDF yang diunggah dihapus. Tidak ada STO yang tersimpan.</p>
+            <p><strong>Batalkan impor?</strong> Tidak ada STO yang disimpan.</p>
             <div class="foot-actions">
                 <button type="button" class="btn btn-secondary" data-confirm-toggle>Kembali</button>
                 <form id="cancel-form" method="post" action="{{ route('sto.cancel', $batch) }}" data-loading>

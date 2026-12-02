@@ -38,7 +38,7 @@
         <span class="kpi-ico tone-blue"><x-icon name="wallet" :size="20" /></span>
         <span class="kpi-l">Total Biaya</span>
         <span class="kpi-n money"><small>Rp</small>{{ $n($amount) }}</span>
-        <span class="kpi-f">@if($withHpp)Laba Rp {{ $n($profit) }} ({{ $withHpp }} STO ber-HPP)@else HPP belum diisi @endif</span>
+        <span class="kpi-f">@if($withHpp)Laba Rp {{ $n($profit) }}@else HPP belum diisi @endif</span>
     </a>
     <a class="kpi" href="{{ route('rekap', $period->query()) }}">
         <span class="kpi-ico tone-yellow"><x-icon name="package" :size="20" /></span>
@@ -57,7 +57,7 @@
 <div class="grid-main">
     <section class="card">
         <div class="card-head">
-            <div><h2>Tonase {{ $chart['daily'] ? 'per Hari' : 'per Bulan' }}</h2><p>Menurut tanggal STO. Arahkan kursor ke batang untuk jumlah STO.</p></div>
+            <div><h2>Tonase {{ $chart['daily'] ? 'per Hari' : 'per Bulan' }}</h2></div>
         </div>
         <div class="card-body">
             @if(empty($chart['bars']))
@@ -116,7 +116,7 @@
 <div class="grid-3">
     @foreach([['Per Kegiatan', $byActivity, 'activity'], ['Per Kelompok Alat', $byGroup, 'kelompok']] as [$title, $list, $param])
         <section class="card">
-            <div class="card-head"><div><h2>{{ $title }}</h2><p>{{ $period->isAll() ? 'Seluruh periode' : 'Dalam periode ini' }}, menurut jumlah STO.</p></div></div>
+            <div class="card-head"><div><h2>{{ $title }}</h2></div></div>
             <div class="card-body">
                 @if($list->isEmpty())
                     <p class="muted">Belum ada data.</p>
@@ -138,7 +138,7 @@
         </section>
     @endforeach
     <section class="card">
-        <div class="card-head"><div><h2>Kelengkapan SOJ &amp; MMJ</h2><p>Seluruh STO, tidak terpengaruh periode.</p></div></div>
+        <div class="card-head"><div><h2>Kelengkapan SOJ &amp; MMJ</h2><p>Semua STO</p></div></div>
         <div class="card-body">
             @include('components.donut', ['value' => $allTotal - $incomplete, 'total' => $allTotal, 'label' => 'Lengkap', 'other' => 'Belum lengkap', 'color' => '#16A34A', 'rest' => '#FBBF24'])
         </div>

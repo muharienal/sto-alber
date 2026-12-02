@@ -7,8 +7,6 @@ Route::middleware('auth')->group(function(){
  Route::view('/akun','auth.account')->name('account');Route::put('/akun/password',[AuthController::class,'password'])->name('password.update');
  Route::get('/sto',[StoController::class,'index'])->name('sto.index');Route::post('/sto',[StoController::class,'store'])->name('sto.store');
  Route::post('/sto/upload',[StoController::class,'upload'])->name('sto.upload')->middleware('throttle:10,1');
- Route::post('/sto/upload/lanjut',[StoController::class,'uploadAnyway'])->name('sto.upload.anyway')->middleware('throttle:10,1');
- Route::post('/sto/upload/batal',[StoController::class,'uploadDiscard'])->name('sto.upload.discard');
  Route::patch('/sto/referensi',[StoController::class,'bulkReferences'])->name('sto.references.bulk');
  Route::get('/sto/export',[StoController::class,'export'])->name('sto.export');
  // Khusus admin: hapus/pulihkan STO dan kelola pengguna.
