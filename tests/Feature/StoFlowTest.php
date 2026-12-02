@@ -106,30 +106,17 @@ class StoFlowTest extends TestCase {
   $this->assertNotNull($sto->import_batch_id);$this->assertSame(1,(int)$sto->source_page); // asal PDF tetap
   $this->assertDatabaseCount('sto_items',1);
  }
- public function test_delete_moves_to_trash_and_can_be_restored_or_purged(): void {
+ public function test_delete_is_permanent_and_number_can_be_used_again(): void {
   [$u,$sto]=$this->commitedSto();
-  $this->delete(route('sto.destroy',$sto))->assertRedirect(route('sto.index'))->assertSessionHas('undo');
-  $this->assertSoftDeleted('stos',['id'=>$sto->id,'deleted_by'=>$u->id]);$this->assertDatabaseCount('sto_items',1);
-  $this->get(route('sto.index')); // habiskan notifikasi "dipindah ke Sampah"
-  $this->get(route('sto.index'))->assertDontSee($sto->number);
-  $this->get(route('sto.trash'))->assertOk()->assertSee($sto->number)->assertSee($u->name);
-  $this->post(route('sto.restore',$sto->id))->assertRedirect(route('sto.index',['open'=>$sto->id]));
-  $this->assertNotSoftDeleted('stos',['id'=>$sto->id]);$this->assertNull($sto->fresh()->deleted_by);
-  // hapus permanen hanya dari Sampah
-  $this->delete(route('sto.force-destroy',$sto->id))->assertNotFound();
-  $this->delete(route('sto.destroy',$sto));
-  $this->delete(route('sto.force-destroy',$sto->id))->assertRedirect(route('sto.trash'));
+  $this->delete(route('sto.destroy',$sto))->assertRedirect(route('sto.index'))->assertSessionHas('success',"STO {$sto->number} dihapus.");
   $this->assertDatabaseCount('stos',0);$this->assertDatabaseCount('sto_items',0);$this->assertDatabaseCount('import_batches',1);
-  // riwayat tetap ada walau STO sudah dihapus permanen
-  $this->assertSame(['imported','deleted','restored','deleted','purged'],\App\Models\StoActivity::orderBy('id')->pluck('action')->all());
+  $this->get(route('sto.index'))->assertDontSee('Sampah');
+  // riwayat tetap ada walau STO sudah dihapus
+  $this->assertSame(['imported','deleted'],\App\Models\StoActivity::orderBy('id')->pluck('action')->all());
   $this->assertSame(0,\App\Models\StoActivity::whereNotNull('sto_id')->count());
- }
- public function test_number_in_trash_blocks_manual_create_and_is_skipped_on_import(): void {
-  [$u,$sto]=$this->commitedSto();$this->delete(route('sto.destroy',$sto));
-  $this->post(route('sto.store'),$this->payload(['number'=>$sto->number]))->assertSessionHasErrors(['number'=>'Nomor STO ini ada di Sampah. Pulihkan dari menu Sampah, atau hapus permanen dulu.'],null,'sto');
-  $b=$this->batch($u);$this->get(route('sto.preview',$b))->assertSee('Ada di Sampah');
-  $this->post(route('sto.commit',$b))->assertSessionHas('success','0 STO disimpan. 2 duplikat dilewati.');
-  $this->assertSame(1,Sto::withTrashed()->count());
+  // nomor yang sama boleh dipakai lagi
+  $this->post(route('sto.store'),$this->payload(['number'=>$sto->number]))->assertSessionHasNoErrors();
+  $this->assertSame(1,Sto::count());
  }
  public function test_changes_are_recorded_with_user_and_old_new_values(): void {
   [$u,$sto]=$this->commitedSto();

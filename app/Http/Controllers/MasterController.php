@@ -159,13 +159,13 @@ class MasterController extends Controller
             'sorted' => true,
             'query' => fn () => Activity::orderByDesc('is_active')->orderBy('sort')->orderBy('name'),
             'label' => fn ($m) => $m->name,
-            'usage' => fn ($items) => Sto::withTrashed()->whereIn('activity', $items->pluck('name'))
+            'usage' => fn ($items) => Sto::whereIn('activity', $items->pluck('name'))
                 ->select('activity', DB::raw('COUNT(*) AS n'))->groupBy('activity')->pluck('n', 'activity')
                 ->mapWithKeys(fn ($n, $name) => [$items->firstWhere('name', $name)?->id => $n])->all(),
             'usageText' => fn ($n) => $n.' STO',
             'renamed' => function ($before, $after) {
                 if ($before->name !== $after->name) {
-                    Sto::withTrashed()->where('activity', $before->name)->update(['activity' => $after->name]);
+                    Sto::where('activity', $before->name)->update(['activity' => $after->name]);
                 }
             },
             'columns' => [
@@ -276,7 +276,7 @@ class MasterController extends Controller
             'sorted' => true,
             'query' => fn () => EquipmentGroup::with('equipmentUnits')->orderByDesc('is_active')->orderBy('type')->orderBy('sort')->orderBy('area'),
             'label' => fn ($m) => $m->label(),
-            'usage' => fn ($items) => Sto::withTrashed()->whereIn('equipment_group_id', $items->pluck('id'))
+            'usage' => fn ($items) => Sto::whereIn('equipment_group_id', $items->pluck('id'))
                 ->select('equipment_group_id', DB::raw('COUNT(*) AS n'))->groupBy('equipment_group_id')->pluck('n', 'equipment_group_id')->all(),
             'usageText' => fn ($n) => $n.' STO',
             'columns' => [

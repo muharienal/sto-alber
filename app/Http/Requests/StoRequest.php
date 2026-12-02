@@ -45,14 +45,7 @@ class StoRequest extends FormRequest
             'number' => [
                 'required', 'string', 'max:40',
                 'regex:/^[0-9A-Za-z][0-9A-Za-z._\/-]*$/',
-                Rule::unique('stos', 'number')->ignore($current instanceof Sto ? $current->id : null)->whereNull('deleted_at'),
-                function (string $attribute, mixed $value, \Closure $fail) use ($current) {
-                    $inTrash = Sto::onlyTrashed()->where('number', trim((string) $value))
-                        ->when($current instanceof Sto, fn ($q) => $q->whereKeyNot($current->id))->exists();
-                    if ($inTrash) {
-                        $fail('Nomor STO ini ada di Sampah. Pulihkan dari menu Sampah, atau hapus permanen dulu.');
-                    }
-                },
+                Rule::unique('stos', 'number')->ignore($current instanceof Sto ? $current->id : null),
             ],
             'document_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
             'activity' => ['required', 'string', Rule::in($activities)],

@@ -241,7 +241,7 @@
         </div>
         @can('admin')
         <div class="foot-confirm">
-            <p><strong>Hapus STO {{ $sto->number }}?</strong> STO dipindah ke Sampah dan masih bisa dipulihkan.</p>
+            <p><strong>Hapus STO {{ $sto->number }}?</strong> Data akan hilang permanen.</p>
             <div class="foot-actions">
                 <button type="button" class="btn btn-secondary" data-delete-toggle>Batal</button>
                 <form method="post" action="{{ route('sto.destroy', $sto) }}" data-loading>

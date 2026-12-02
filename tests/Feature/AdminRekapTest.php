@@ -47,14 +47,13 @@ class AdminRekapTest extends TestCase
         $this->actingAs($this->user('budi', 'petugas'));
 
         $this->delete(route('sto.destroy', $sto))->assertForbidden();
-        $this->assertNotSoftDeleted($sto);
-        $this->get(route('sto.trash'))->assertForbidden();
+        $this->assertModelExists($sto);
         $this->get(route('users.index'))->assertForbidden();
         $this->post(route('users.store'), [])->assertForbidden();
 
         // Petugas tetap bisa input dan melengkapi STO, tanpa tombol Hapus dan menu admin.
         $this->get(route('sto.panel', $sto))->assertOk()->assertDontSee('data-delete-toggle', false);
-        $this->get(route('sto.index'))->assertOk()->assertDontSee(route('sto.trash'))->assertDontSee(route('users.index'));
+        $this->get(route('sto.index'))->assertOk()->assertDontSee(route('users.index'));
         $this->patch(route('sto.references', $sto), ['soj' => 'SOJ-9', 'mmj' => 'MMJ-9'])->assertRedirect();
         $this->assertSame('SOJ-9', $sto->fresh()->soj);
     }
@@ -64,9 +63,9 @@ class AdminRekapTest extends TestCase
         $sto = $this->sto('1001', '2026-11-02', 'Muat', [['Urea', 5, 'TON', 500]]);
         $this->actingAs($this->user());
         $this->get(route('sto.panel', $sto))->assertSee('data-delete-toggle', false);
-        $this->get(route('dashboard'))->assertSee(route('sto.trash'))->assertSee(route('users.index'));
+        $this->get(route('dashboard'))->assertSee(route('users.index'));
         $this->delete(route('sto.destroy', $sto))->assertRedirect();
-        $this->assertSoftDeleted($sto);
+        $this->assertModelMissing($sto);
     }
 
     public function test_admin_creates_user_who_can_log_in_as_petugas(): void
@@ -147,7 +146,7 @@ class AdminRekapTest extends TestCase
         $this->sto('2001', '2026-11-03', 'Bongkar', [['Urea', 19, 'TON', 1900], ['Pupuk NPK', 500, 'KG', 50]], soj: null);
         $this->sto('2002', '2026-11-10', 'Muat', [['Urea', 10.5, 'TON', 1050]], origin: "Pelabuhan Gresik\nDermaga", destination: 'Gudang B');
         $this->sto('2003', '2026-10-20', 'Muat', [['Urea', 7, 'TON', 700], ['Terpal', 3, 'UNIT', 30]], mmj: null);
-        $this->sto('2004', '2026-11-12', 'Muat', [['Urea', 99, 'TON', 9900]])->delete(); // di Sampah: tidak dihitung
+        $this->sto('2004', '2026-11-12', 'Muat', [['Urea', 99, 'TON', 9900]])->delete(); // dihapus: tidak dihitung
     }
 
     public function test_dashboard_period_totals_and_tonnage(): void

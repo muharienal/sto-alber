@@ -14,14 +14,11 @@
     $onSto = request()->routeIs('sto.*');
     $onAccount = request()->routeIs('account');
     $onStoPage = request()->routeIs('sto.index', 'sto.preview');
-    $onTrash = request()->routeIs('sto.trash');
-    $onSto = $onSto && ! $onTrash;
     $isAdmin = $me->isAdmin();
     $onRekap = request()->routeIs('rekap');
     $onLaporan = request()->routeIs('laporan*');
     $masterType = request()->route('type');
     $onUsers = request()->routeIs('users.*');
-    $trashCount = $isAdmin ? \App\Models\Sto::onlyTrashed()->count() : 0;
     // Unduh Excel memakai filter yang sedang aktif di Master STO.
     $exportQuery = $onStoPage ? request()->only(\App\Http\Controllers\StoController::FILTER_KEYS) : [];
 @endphp
@@ -45,18 +42,12 @@
             <a class="side-link {{ $onSto ? 'active' : '' }}" href="{{ route('sto.index') }}" @if($onSto) aria-current="page" @endif><x-icon name="layers" :size="19" />Master STO</a>
             <a class="side-link {{ $onRekap ? 'active' : '' }}" href="{{ route('rekap') }}" @if($onRekap) aria-current="page" @endif><x-icon name="chart" :size="19" />Rekap</a>
             <a class="side-link {{ $onLaporan ? 'active' : '' }}" href="{{ route('laporan') }}" @if($onLaporan) aria-current="page" @endif><x-icon name="calendar" :size="19" />Laporan Bulanan</a>
-            @if($isAdmin)
-                <a class="side-link {{ $onTrash ? 'active' : '' }}" href="{{ route('sto.trash') }}" @if($onTrash) aria-current="page" @endif><x-icon name="trash" :size="19" />Sampah @if($trashCount)<span class="side-count">{{ $trashCount }}</span>@endif</a>
-            @endif
 
-            @php $onAnyMaster = request()->routeIs('master.show'); @endphp
-            <details class="side-group" @if($onAnyMaster) open @endif>
-            <summary class="side-label">Data Master <x-icon name="chevron-down" :size="14" /></summary>
+            <span class="side-label">Data Master</span>
             @foreach(['kegiatan' => ['tag', 'Kegiatan'], 'kelompok' => ['layers', 'Kelompok Alat'], 'unit' => ['truck', 'Unit Alat'], 'jenis-alat' => ['package', 'Jenis Alat'], 'satuan' => ['ruler', 'Satuan']] as $key => [$icon, $label])
                 @php $on = request()->routeIs('master.show') && $masterType === $key; @endphp
                 <a class="side-link {{ $on ? 'active' : '' }}" href="{{ route('master.show', $key) }}" @if($on) aria-current="page" @endif><x-icon :name="$icon" :size="19" />{{ $label }}</a>
             @endforeach
-            </details>
 
             <span class="side-label">Pengaturan</span>
             @if($isAdmin)
@@ -99,12 +90,6 @@
                     <span class="toast-ic"><x-icon name="check-circle" :size="20" /></span>
                     <div class="toast-body">
                         <strong>Berhasil</strong><span>{{ session('success') }}</span>
-                        @if(is_array(session('undo')))
-                            <form method="post" action="{{ session('undo')['action'] }}" class="toast-undo">
-                                @csrf
-                                <button type="submit" class="btn btn-secondary btn-sm"><x-icon name="rotate" :size="15" />{{ session('undo')['label'] }}</button>
-                            </form>
-                        @endif
                     </div>
                     <button type="button" class="toast-x" data-toast-close aria-label="Tutup pemberitahuan"><x-icon name="x" :size="16" /></button>
                     <i class="toast-bar"></i>

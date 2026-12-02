@@ -41,8 +41,7 @@ class DashboardController extends Controller
         // 1 query: jumlah STO dan tonase per tanggal dalam periode, untuk total tonase dan grafik.
         $perDate = $period->apply(
             DB::table('stos')
-                ->leftJoin('sto_items', 'sto_items.sto_id', '=', 'stos.id')
-                ->whereNull('stos.deleted_at'),
+                ->leftJoin('sto_items', 'sto_items.sto_id', '=', 'stos.id'),
             'stos.document_date'
         )
             ->groupBy('stos.document_date')

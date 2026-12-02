@@ -9,12 +9,9 @@ Route::middleware('auth')->group(function(){
  Route::post('/sto/upload',[StoController::class,'upload'])->name('sto.upload')->middleware('throttle:10,1');
  Route::patch('/sto/referensi',[StoController::class,'bulkReferences'])->name('sto.references.bulk');
  Route::get('/sto/export',[StoController::class,'export'])->name('sto.export');
- // Khusus admin: hapus/pulihkan STO dan kelola pengguna.
+ // Khusus admin: hapus STO dan kelola pengguna.
  Route::middleware('can:admin')->group(function(){
-  Route::get('/sto/sampah',[StoController::class,'trash'])->name('sto.trash');
   Route::delete('/sto/{sto}',[StoController::class,'destroy'])->name('sto.destroy');
-  Route::post('/sto/{sto}/pulihkan',[StoController::class,'restore'])->name('sto.restore')->withTrashed();
-  Route::delete('/sto/{sto}/permanen',[StoController::class,'forceDestroy'])->name('sto.force-destroy')->withTrashed();
   Route::get('/pengguna',[UserController::class,'index'])->name('users.index');
   Route::post('/pengguna',[UserController::class,'store'])->name('users.store');
   Route::put('/pengguna/{user}',[UserController::class,'update'])->name('users.update');

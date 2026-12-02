@@ -27,7 +27,7 @@ class RekapController extends Controller
 
         // 1 query: per barang (nama + satuan), langsung dikelompokkan di database.
         $items = $period->apply(
-            DB::table('sto_items')->join('stos', 'stos.id', '=', 'sto_items.sto_id')->whereNull('stos.deleted_at'),
+            DB::table('sto_items')->join('stos', 'stos.id', '=', 'sto_items.sto_id'),
             'stos.document_date'
         )
             ->groupBy('sto_items.name', 'sto_items.unit')

@@ -14,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        // Admin: kelola pengguna, hapus/pulihkan STO, Sampah. Petugas: input, impor, lengkapi data STO.
+        // Admin: kelola pengguna, hapus STO. Petugas: input, impor, lengkapi data STO.
         Gate::define('admin', fn (User $user) => $user->isAdmin());
 
         // Pilihan kegiatan & kelompok alat untuk semua tampilan STO (sekali query per permintaan).

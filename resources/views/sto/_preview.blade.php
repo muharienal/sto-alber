@@ -125,7 +125,7 @@
                                         <span class="sto-no">{{ $row['number'] }}</span>
                                         <span>Tanggal <b class="num">{{ $date($row['document_date']) }}</b></span>
                                         <a href="{{ route('sto.batch-pdf', $batch) }}#page={{ $row['source_page'] }}" target="_blank" rel="noopener">Lihat PDF, halaman {{ $row['source_page'] }}</a>
-                                        <span class="badge {{ $row['duplicate'] ? 'badge-gray' : 'badge-green' }}">{{ $row['trashed'] ?? false ? 'Ada di Sampah, dilewati' : ($row['duplicate'] ? 'Sudah ada, dilewati' : 'Baru') }}</span>
+                                        <span class="badge {{ $row['duplicate'] ? 'badge-gray' : 'badge-green' }}">{{ $row['duplicate'] ? 'Sudah ada, dilewati' : 'Baru' }}</span>
                                         @foreach($row['notes'] as $note)<p class="notes">{{ $note }}</p>@endforeach
                                     </div>
                                 </td>

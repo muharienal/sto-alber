@@ -218,10 +218,8 @@ class StoController extends Controller
         $seen = [];
         $numbers = array_column($batch->payload, 'number');
         $existing = Sto::whereIn('number', $numbers)->pluck('number')->all();
-        $trashed = Sto::onlyTrashed()->whereIn('number', $numbers)->pluck('number')->all();
-        $rows = array_map(function ($row) use (&$seen, $existing, $trashed) {
-            $row['trashed'] = in_array($row['number'], $trashed, true);
-            $row['duplicate'] = isset($seen[$row['number']]) || $row['trashed'] || in_array($row['number'], $existing, true);
+        $rows = array_map(function ($row) use (&$seen, $existing) {
+            $row['duplicate'] = isset($seen[$row['number']]) || in_array($row['number'], $existing, true);
             $seen[$row['number']] = true;
 
             return $row;
@@ -244,7 +242,7 @@ class StoController extends Controller
         $groupChoices = array_filter((array) $r->input('group', []), fn ($v) => in_array((string) $v, $groups, true));
         $activityOf = fn (array $row) => $choices[$row['number']] ?? (in_array($row['activity'] ?? null, $activities, true) ? $row['activity'] : null);
         $groupOf = fn (array $row) => isset($groupChoices[$row['number']]) ? (int) $groupChoices[$row['number']] : null;
-        $existing = Sto::withTrashed()->whereIn('number', array_column($batch->payload ?? [], 'number'))->pluck('number')->all();
+        $existing = Sto::whereIn('number', array_column($batch->payload ?? [], 'number'))->pluck('number')->all();
         $missing = collect($batch->payload ?? [])->reject(fn ($row) => in_array($row['number'], $existing, true) || $activityOf($row))->pluck('number');
         if ($missing->isNotEmpty() && $batch->status === 'preview' && $batch->expires_at->isFuture()) {
             return redirect()->route('sto.preview', $batch)->withInput()->withErrors([
@@ -259,8 +257,7 @@ class StoController extends Controller
                 $saved = 0;
                 $skip = 0;
                 foreach ($b->payload as $row) {
-                    // STO di Sampah juga dihitung sudah ada (nomor STO unik).
-                    if (Sto::withTrashed()->where('number', $row['number'])->exists()) {
+                    if (Sto::where('number', $row['number'])->exists()) {
                         $skip++;
                         continue;
                     }
@@ -494,58 +491,17 @@ class StoController extends Controller
         return back()->with('success', $message);
     }
 
-    /** Hapus = pindah ke Sampah (bisa dipulihkan). */
-    public function destroy(Request $r, Sto $sto)
+    /** Hapus permanen: rincian barang ikut terhapus; riwayat tetap tersimpan (tanpa tautan ke STO). */
+    public function destroy(Sto $sto)
     {
-        DB::transaction(function () use ($sto, $r) {
-            $locked = Sto::whereKey($sto->id)->lockForUpdate()->firstOrFail();
-            $locked->deleted_by = $r->user()->id;
-            $locked->save();
-            $locked->delete();
-            StoActivity::record($locked, 'deleted');
-        });
-
-        return redirect()->route('sto.index')->with([
-            'success' => "STO {$sto->number} dipindah ke Sampah.",
-            'undo' => ['label' => 'Urungkan', 'action' => route('sto.restore', $sto->id)],
-        ]);
-    }
-
-    /* ------------------------------------------------------------------
-     |  Sampah: pulihkan atau hapus permanen
-     * ------------------------------------------------------------------ */
-
-    public function trash()
-    {
-        $stos = Sto::onlyTrashed()->with(['deleter', 'items'])
-            ->latest('deleted_at')->orderByDesc('id')
-            ->paginate(20);
-
-        return view('sto.trash', ['stos' => $stos]);
-    }
-
-    public function restore(Sto $sto)
-    {
-        abort_unless($sto->trashed(), 404);
-        DB::transaction(function () use ($sto) {
-            $sto->deleted_by = null;
-            $sto->restore();
-            StoActivity::record($sto, 'restored');
-        });
-
-        return redirect()->route('sto.index', ['open' => $sto->id])->with('success', "STO {$sto->number} dipulihkan.");
-    }
-
-    public function forceDestroy(Sto $sto)
-    {
-        abort_unless($sto->trashed(), 404);
         $number = $sto->number;
         DB::transaction(function () use ($sto) {
-            StoActivity::record($sto, 'purged');
-            $sto->forceDelete(); // rincian barang ikut terhapus; riwayat tetap ada (sto_id menjadi kosong)
+            $locked = Sto::whereKey($sto->id)->lockForUpdate()->firstOrFail();
+            StoActivity::record($locked, 'deleted');
+            $locked->delete();
         });
 
-        return redirect()->route('sto.trash')->with('success', "STO {$number} dihapus permanen.");
+        return redirect()->route('sto.index')->with('success', "STO {$number} dihapus.");
     }
 
     /** Menyimpan STO beserta rincian barangnya; biaya dan total dihitung di server. */

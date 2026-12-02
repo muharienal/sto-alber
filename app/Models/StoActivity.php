@@ -37,14 +37,14 @@ class StoActivity extends Model
         'created' => 'Ditambahkan manual',
         'updated' => 'Data diubah',
         'references' => 'Dilengkapi (isi cepat)',
-        'deleted' => 'Dipindah ke Sampah',
-        'restored' => 'Dipulihkan dari Sampah',
+        'deleted' => 'Dihapus',
+        'restored' => 'Dipulihkan',
         'purged' => 'Dihapus permanen',
     ];
 
     public function sto(): BelongsTo
     {
-        return $this->belongsTo(Sto::class)->withTrashed();
+        return $this->belongsTo(Sto::class);
     }
 
     public function user(): BelongsTo

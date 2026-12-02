@@ -34,6 +34,6 @@ class Activity extends Model
 
     public function stoCount(): int
     {
-        return Sto::withTrashed()->where('activity', $this->name)->count();
+        return Sto::where('activity', $this->name)->count();
     }
 }

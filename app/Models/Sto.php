@@ -6,17 +6,15 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Sto extends Model
 {
-    use SoftDeletes;
 
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['document_date' => 'date', 'arrive_by' => 'date', 'pickup_by' => 'date', 'total' => 'decimal:2', 'hpp' => 'decimal:2', 'deleted_at' => 'datetime'];
+        return ['document_date' => 'date', 'arrive_by' => 'date', 'pickup_by' => 'date', 'total' => 'decimal:2', 'hpp' => 'decimal:2'];
     }
 
     public function items(): HasMany
@@ -50,10 +48,6 @@ class Sto extends Model
         return $this->belongsTo(User::class, 'updated_by');
     }
 
-    public function deleter(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'deleted_by');
-    }
 
     /** Riwayat, terbaru di atas. */
     public function activities(): HasMany

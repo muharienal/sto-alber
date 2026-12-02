@@ -28,7 +28,7 @@ class ImportBatch extends Model
 
     /**
      * STO gagal-baca yang masih perlu ditambahkan manual untuk pengguna ini:
-     * dari impor yang sudah disimpan, nomornya belum ada di Master STO maupun Sampah.
+     * dari impor yang sudah disimpan, nomornya belum ada di Master STO.
      *
      * @return Collection<int, array{batch: self, row: array}>
      */
@@ -42,7 +42,7 @@ class ImportBatch extends Model
         }
 
         $numbers = $batches->flatMap(fn (self $b) => array_column($b->failed, 'number'))->unique()->values()->all();
-        $existing = array_flip(Sto::withTrashed()->whereIn('number', $numbers)->pluck('number')->all());
+        $existing = array_flip(Sto::whereIn('number', $numbers)->pluck('number')->all());
 
         return $batches->flatMap(fn (self $b) => collect($b->failed)
             ->reject(fn (array $row) => isset($existing[$row['number']]))
