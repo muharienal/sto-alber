@@ -43,7 +43,7 @@ class ImportNewFormatTest extends TestCase
             ->assertSee('NPK 15-10-12 SUB @50KG')
             ->assertSee('PLANT GUDANG LINI 1 PELAYANAN, PT PETROKIMIA GRESIK')
             ->assertSee('<option value="Pemindahan" selected>', false)
-            ->assertSee('Ditebak dari dokumen')
+            ->assertSee('Dari Referensi, cek lagi')
             ->assertSee('PEMINDAHAN')
             ->assertDontSee('STO gagal dibaca');
 
@@ -67,7 +67,7 @@ class ImportNewFormatTest extends TestCase
 
         $this->get(route('sto.preview', $batch))->assertOk()
             ->assertSee('Kegiatan belum dipilih')
-            ->assertSee('Pilih sendiri')
+            ->assertSee('Referensi kosong, pilih sendiri')
             ->assertSee('14.857,6 TON', false);
 
         $this->post(route('sto.commit', $batch))

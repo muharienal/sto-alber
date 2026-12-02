@@ -108,10 +108,26 @@ class StoPdfParser
             $partial += $this->info($block);
             $partial['activity_hint'] = $this->activityHint($block, $partial);
             $read('document_date', fn () => $this->date($block));
-            $read('origin', fn () => $this->location($block, 'Asal', 'Tujuan\s+Barang'));
-            $read('destination', fn () => $this->location($block, 'Tujuan', 'Moda'));
+            // Asal & tujuan yang benar ada di Note PO STO ("Asal : ..." / "Tujuan : ...").
+            // Bila tidak ada di note, dipakai alamat di kepala dokumen dan diberi tanda untuk dicek.
+            $fromHead = [];
+            foreach (['origin' => ['Asal', 'Tujuan\s+Barang'], 'destination' => ['Tujuan', 'Moda']] as $key => [$label, $next]) {
+                $fromNote = $this->noteLocation($partial['po_note'] ?? null, $label);
+                if ($fromNote !== null) {
+                    $partial[$key] = $fromNote;
+                } else {
+                    $read($key, fn () => $this->location($block, $label, $next));
+                    if (isset($partial[$key])) {
+                        $fromHead[] = $label;
+                    }
+                }
+            }
+            if ($fromHead) {
+                $notes[] = implode(' & ', $fromHead).' tidak ada di Note PO, diambil dari alamat dokumen.';
+            }
             try {
-                [$items, $total, $notes] = $this->items($block);
+                [$items, $total, $itemNotes] = $this->items($block);
+                $notes = array_merge($notes, $itemNotes);
                 $partial['items'] = $items;
                 $partial['total'] = $total;
             } catch (RuntimeException $e) {
@@ -211,15 +227,42 @@ class StoPdfParser
     }
 
     /**
-     * Teks petunjuk kegiatan dari dokumen, untuk ditebak dengan kata kunci di Data Master (ActivityGuesser):
-     * kalimat pembuka ("Mohon dilaksanakan pemuatan barang berikut"), Referensi, Kondisi Penyerahan, dan Note PO STO.
+     * Teks petunjuk kegiatan untuk ditebak dengan kata kunci di Data Master (ActivityGuesser):
+     * kolom Referensi di kepala dokumen; bila kosong, kalimat pembuka (format lama).
+     * Note PO STO dan Kondisi Penyerahan tidak dipakai.
      */
     private function activityHint(string $block, array $info): string
     {
-        $text = trim(preg_replace('/\s+/u', ' ', preg_replace('/\[\[PAGE:\d+\]\]/', '', $block)));
-        $opening = preg_match('/\bMohon\b(.{0,120}?)\bberikut\b/iu', $text, $m) ? 'Mohon'.$m[1] : '';
+        if (! empty($info['reference'])) {
+            return trim($info['reference']);
+        }
+        // Referensi kosong (format lama): kalimat pembuka "Mohon dilaksanakan pemuatan barang berikut".
+        $head = preg_split('/\bNo\.?\s+Nama\s+Barang\b/i', $block, 2)[0];
+        $text = trim(preg_replace('/\s+/u', ' ', preg_replace('/\[\[PAGE:\d+\]\]/', '', $head)));
 
-        return trim(implode("\n", array_filter([$opening, $info['reference'] ?? null, $info['delivery_terms'] ?? null, $info['po_note'] ?? null])));
+        return preg_match('/\bMohon\b(.{0,120}?)\bberikut\b/iu', $text, $m) ? 'Mohon'.$m[1] : '';
+    }
+
+    /** Ambil nilai "Asal : ..." / "Tujuan : ..." dari Note PO STO. */
+    public function noteLocation(?string $note, string $label): ?string
+    {
+        if (! $note) {
+            return null;
+        }
+        $other = $label === 'Asal' ? 'Tujuan' : 'Asal';
+        if (! preg_match('/(?<![\p{L}])'.$label.'(?:\s+Barang)?\s*[:=]\s*([^\n]*)(?:\n\s*([^\n]*))?/iu', $note, $m)) {
+            return null;
+        }
+        $value = trim($m[1]);
+        // Nilai di baris berikutnya bila setelah titik dua kosong.
+        if ($value === '' && isset($m[2]) && ! preg_match('/^\s*[\p{L} ]{1,30}[:=]/u', $m[2])) {
+            $value = trim($m[2]);
+        }
+        // "Asal : X - Tujuan : Y" dalam satu baris.
+        $value = preg_split('/\s*[-–,;|\/]?\s*(?<![\p{L}])'.$other.'(?:\s+Barang)?\s*[:=]/iu', $value, 2)[0];
+        $value = trim(preg_replace('/\s+/u', ' ', $value), " \t-–,;:.");
+
+        return $value === '' ? null : mb_substr($value, 0, 250);
     }
 
     /** Kolom keterangan PO yang ikut disimpan bila ada. */

@@ -160,11 +160,11 @@
                                         </select>
                                         <small class="pv-hint {{ $row['activity'] ? 'is-warn' : '' }}">
                                             @if($row['activity'])
-                                                Ditebak dari dokumen, cek lagi
+                                                {{ ! empty($row['reference']) ? 'Dari Referensi, cek lagi' : 'Ditebak dari dokumen, cek lagi' }}
                                             @elseif(count($cands))
                                                 Mungkin: {{ implode(' / ', $cands) }}
                                             @else
-                                                Pilih sendiri
+                                                {{ empty($row['reference']) ? 'Referensi kosong, pilih sendiri' : 'Referensi tidak cocok, pilih sendiri' }}
                                             @endif
                                         </small>
                                         <select class="select pv-group" name="group[{{ $row['number'] }}]" form="commit-form" aria-label="Kelompok alat STO {{ $row['number'] }}">

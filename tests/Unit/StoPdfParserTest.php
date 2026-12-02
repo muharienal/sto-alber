@@ -97,5 +97,34 @@ class StoPdfParserTest extends TestCase {
  public function test_indonesian_numbers(): void {
   $p=new StoPdfParser();$this->assertSame('420.750',$p->decimal('420,750',3));$this->assertSame('6942375.00',$p->decimal('6.942.375',2));
  }
+
+ private function noteText(string $note, string $ref='PEMINDAHAN'): string {
+  return "[[PAGE:1]]\nNo. Po : 5120391918\nTanggal : 01.10.2026\nAsal Barang : Pengelola Barang Asal :\nNPK I, PT PETROKIMIA GRESIK\nJl. Jenderal Akhmad Yan\nTujuan Barang : Pengelola Barang Tujuan :\nPLANT GUDANG LINI 1 PELAYANAN\nModa : Truck\nReferensi : $ref\nPemilik Barang : PT Petrokimia Gresik\nNo. Nama Barang Qty Satuan Tarif Biaya\n1 NPK 15-10-12 SUB @50KG 690 TON 6.985 4.819.650\nTotal 4.819.650\nNote PO STO : $note\n________________________";
+ }
+ public function test_origin_and_destination_come_from_po_note(): void {
+  $row=(new StoPdfParser())->parseText($this->noteText("NILAI ORDER FORKLIFT\nASAL : GD NPK I\nTUJUAN : GD PANTONG PHONSKA I\nBONGKAR DI GUDANG PANTONG"))['rows'][0];
+  $this->assertSame('GD NPK I',$row['origin']);$this->assertSame('GD PANTONG PHONSKA I',$row['destination']);
+  $this->assertSame([],array_values(array_filter($row['notes'],fn($n)=>str_contains($n,'Note PO'))));
+  // kegiatan dari Referensi, bukan dari kata "BONGKAR" di note
+  $this->assertSame('PEMINDAHAN',$row['activity_hint']);$this->assertSame('Pemindahan',$this->guess($row));
+ }
+ public function test_note_location_formats(): void {
+  $p=new StoPdfParser();
+  $this->assertSame('GD A',$p->noteLocation("Asal: GD A - Tujuan: GD B",'Asal'));
+  $this->assertSame('GD B',$p->noteLocation("Asal: GD A - Tujuan: GD B",'Tujuan'));
+  $this->assertSame('Gudang Lini 3',$p->noteLocation("Asal Barang :\nGudang Lini 3\nTujuan Barang : Pelabuhan",'Asal'));
+  $this->assertSame('Pelabuhan',$p->noteLocation("Asal Barang :\nGudang Lini 3\nTujuan Barang : Pelabuhan",'Tujuan'));
+  $this->assertNull($p->noteLocation("BERTUJUAN UNTUK STOK",'Tujuan'));
+  $this->assertNull($p->noteLocation(null,'Asal'));
+ }
+ public function test_without_note_location_header_is_used_and_flagged(): void {
+  $row=(new StoPdfParser())->parseText($this->noteText("KETENTUAN MENGIKUTI AGREEMENT"))['rows'][0];
+  $this->assertStringStartsWith('NPK I, PT PETROKIMIA GRESIK',$row['origin']);
+  $this->assertContains('Asal & Tujuan tidak ada di Note PO, diambil dari alamat dokumen.',$row['notes']);
+ }
+ public function test_empty_reference_gives_no_guess_from_note(): void {
+  $row=(new StoPdfParser())->parseText(str_replace("Referensi : \n","Referensi :\n",$this->noteText("PEMINDAHAN BONGKAR MUAT",'')))['rows'][0];
+  $this->assertNull($this->guess($row));
+ }
  private function text(): string {return "[[PAGE:1]]\nNo. Po : 1234567890\nTanggal : 01.02.2026\nMohon dilaksanakan pemuatan barang berikut :\nAsal Barang : Pengelola Barang Asal :\nGudang Gresik\nTujuan Barang : Pengelola Barang Tujuan :\nGudang Malang\nModa : Truck\nNo. Nama Barang Qty Satuan Tarif Biaya\n1 Urea SUB @50 KG 2 TON 100 200\n2 NPK 3 TON 200 600\nTotal 800";}
 }
