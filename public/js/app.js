@@ -297,6 +297,9 @@
     var id = btn.getAttribute('data-dialog-open');
     var dlg = document.getElementById(id);
     if (!dlg) { loadPanel(id, btn); return; }
+    // Tombol di dalam popup yang membuka popup lain: tutup popup asalnya dulu.
+    var from = btn.closest('dialog[open]');
+    if (from && from !== dlg) { from.close(); }
     var prefill = btn.getAttribute('data-prefill');
     if (prefill) {
       try { applyPrefill(dlg, JSON.parse(prefill)); } catch (err) { /* abaikan, buka form kosong */ }

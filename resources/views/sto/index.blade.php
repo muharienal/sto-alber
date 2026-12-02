@@ -20,7 +20,7 @@
 <div class="page-head">
     <div>
         <h1>Master STO</h1>
-        <p class="lead">Cari, periksa, dan lengkapi SOJ, MMJ, kelompok alat, dan HPP setiap STO.</p>
+        <p class="lead">Semua STO. Klik nomor STO untuk melihat detail atau melengkapi datanya.</p>
     </div>
     <div class="head-actions">
         <button type="button" class="btn btn-secondary" data-dialog-open="create-sto"><x-icon name="plus" :size="16" />Tambah STO</button>
@@ -129,7 +129,7 @@
         <span class="chip-icon tone-orange"><x-icon name="plus" :size="20" /></span>
         <div class="titles">
             <h2 id="create-sto-title">Tambah STO</h2>
-            <p>SOJ dan MMJ boleh diisi nanti.</p>
+            <p>Isi sesuai dokumen STO. Bagian paling bawah boleh menyusul.</p>
         </div>
         <button type="button" class="icon-btn" data-dialog-close aria-label="Tutup"><x-icon name="x" :size="20" /></button>
     </div>

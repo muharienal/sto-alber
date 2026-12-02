@@ -14,7 +14,7 @@
     <div>
         <span class="eyebrow">PO STO per kelompok alat</span>
         <h1>Laporan {{ $month->translatedFormat('F Y') }}</h1>
-        <p class="lead">Pengganti sheet bulanan di spreadsheet POSTO. STO menurut tanggal dokumen.</p>
+        <p class="lead">STO dikelompokkan per kelompok alat, seperti sheet bulanan POSTO.</p>
     </div>
     <div class="head-actions no-print">
         <a class="btn btn-secondary" href="{{ route('laporan.export', $q([])) }}"><x-icon name="download" :size="16" />Unduh Excel</a>

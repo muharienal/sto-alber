@@ -36,9 +36,9 @@
     </a>
     <a class="kpi" href="{{ $periodUrl(['urut' => 'total_desc']) }}">
         <span class="kpi-ico tone-blue"><x-icon name="wallet" :size="20" /></span>
-        <span class="kpi-l">Total Nilai</span>
+        <span class="kpi-l">Total Biaya</span>
         <span class="kpi-n money"><small>Rp</small>{{ $n($amount) }}</span>
-        <span class="kpi-f">@if($withHpp)Laba Rp {{ $n($profit) }} ({{ $withHpp }} STO ber-HPP)@else Jumlah biaya STO · HPP belum diisi @endif</span>
+        <span class="kpi-f">@if($withHpp)Laba Rp {{ $n($profit) }} ({{ $withHpp }} STO ber-HPP)@else HPP belum diisi @endif</span>
     </a>
     <a class="kpi" href="{{ route('rekap', $period->query()) }}">
         <span class="kpi-ico tone-yellow"><x-icon name="package" :size="20" /></span>

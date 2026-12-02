@@ -670,7 +670,7 @@ class StoController extends Controller
             ['Nomor STO', 'text', 15], ['Tanggal', 'date', 11], ['Kegiatan', 'text', 22], ['Kelompok Alat', 'text', 24],
             ['Asal', 'text', 34], ['Tujuan', 'text', 34], ['SOJ', 'text', 18], ['MMJ', 'text', 18],
             ['No', 'int', 5], ['Nama Barang', 'text', 30], ['Qty', 'qty', 11], ['Satuan', 'text', 8],
-            ['Tarif', 'money', 11], ['Biaya', 'money', 14], ['Total STO', 'money', 15], ['HPP', 'money', 14], ['Laba', 'money', 14],
+            ['Tarif', 'money', 11], ['Biaya', 'money', 14], ['Total Biaya STO', 'money', 15], ['HPP', 'money', 14], ['Laba', 'money', 14],
             ['Moda', 'text', 9], ['Referensi', 'text', 16], ['Kondisi Penyerahan', 'text', 30], ['Pemilik Barang', 'text', 22],
             ['Batas Sampai', 'date', 11], ['Batas Ambil', 'date', 11], ['Note PO STO', 'text', 50],
         ]);
@@ -700,7 +700,7 @@ class StoController extends Controller
         return response()->streamDownload(function () use ($query) {
             $f = fopen('php://output', 'w');
             fwrite($f, "\xEF\xBB\xBF");
-            fputcsv($f, ['Nomor STO', 'Tanggal', 'Kegiatan', 'Kelompok Alat', 'Asal', 'Tujuan', 'SOJ', 'MMJ', 'No', 'Nama Barang', 'Qty', 'Satuan', 'Tarif', 'Biaya', 'Total STO', 'HPP', 'Laba', 'Moda', 'Referensi', 'Kondisi Penyerahan', 'Pemilik Barang', 'Batas Sampai', 'Batas Ambil', 'Note PO STO'], ';');
+            fputcsv($f, ['Nomor STO', 'Tanggal', 'Kegiatan', 'Kelompok Alat', 'Asal', 'Tujuan', 'SOJ', 'MMJ', 'No', 'Nama Barang', 'Qty', 'Satuan', 'Tarif', 'Biaya', 'Total Biaya STO', 'HPP', 'Laba', 'Moda', 'Referensi', 'Kondisi Penyerahan', 'Pemilik Barang', 'Batas Sampai', 'Batas Ambil', 'Note PO STO'], ';');
             $num = fn ($v, $d) => number_format((float) $v, $d, ',', '');
             $query->chunk(200, function ($stos) use ($f, $num) {
                 foreach ($stos as $s) {

@@ -42,7 +42,7 @@
                             $gid = (string) ($sto->equipment_group_id ?? '');
                             $gList = collect($groupOptions);
                             if ($sto->group && ! $gList->contains('id', $sto->group->id)) { $gList->push($sto->group); }
-                            $hppNow = $sto->hpp === null ? '' : rtrim(rtrim(number_format((float) $sto->hpp, 2, '.', ''), '0'), '.');
+                            $hppNow = \App\Support\Format::numberInput($sto->hpp);
                         @endphp
                         <td data-label="Kelompok alat" class="quick-cell">
                             <input type="hidden" name="refs[{{ $sto->id }}][group_awal]" value="{{ $gid }}">

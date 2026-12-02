@@ -35,20 +35,20 @@
                     <label class="field-label" for="username">Username</label>
                     <div class="input-icon">
                         <x-icon name="user" :size="18" />
-                        <input class="input {{ $errors->any() ? 'is-invalid' : '' }}" id="username" name="username" value="{{ old('username') }}" autocomplete="username" required autofocus placeholder="Masukkan username">
+                        <input class="input {{ $errors->any() ? 'is-invalid' : '' }}" id="username" name="username" value="{{ old('username') }}" autocomplete="username" required @unless(old('username')) autofocus @endunless placeholder="Masukkan username">
                     </div>
                 </div>
                 <div class="field">
                     <label class="field-label" for="password">Password</label>
                     <div class="input-icon has-reveal">
                         <x-icon name="lock" :size="18" />
-                        <input class="input" id="password" type="password" name="password" autocomplete="current-password" required placeholder="Masukkan password">
+                        <input class="input" id="password" type="password" name="password" autocomplete="current-password" required @if(old('username')) autofocus @endif placeholder="Masukkan password">
                         <button type="button" class="icon-btn reveal" data-toggle-password="password" aria-label="Tampilkan password" aria-pressed="false">
                             <x-icon name="eye" :size="18" class="icon eye-on" /><x-icon name="eye-off" :size="18" class="icon eye-off" />
                         </button>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-cta btn-lg btn-block" data-submit data-loading-text="Memproses…">Masuk <x-icon name="arrow-right" :size="18" /></button>
+                <button type="submit" class="btn btn-cta btn-lg btn-block" data-submit data-loading-text="Masuk…">Masuk <x-icon name="arrow-right" :size="18" /></button>
             </form>
 
             <p class="login-copy">@include('partials.copyright')</p>

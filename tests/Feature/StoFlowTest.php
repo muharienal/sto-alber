@@ -51,14 +51,14 @@ class StoFlowTest extends TestCase {
  public function test_imported_sto_has_empty_soj_mmj_and_modal_warns(): void {
   [$u,$sto]=$this->commitedSto();$this->assertNull($sto->soj);$this->assertNull($sto->mmj);
   $this->get(route('sto.index'))->assertOk()->assertSee('1 belum lengkap')->assertDontSee('Verifikasi')->assertDontSee('Pemakaian');
-  $this->get(route('sto.panel',$sto))->assertOk()->assertSee('SOJ &amp; MMJ kosong',false)->assertDontSee('Belum diisi')->assertSee('id="sto-'.$sto->id.'"',false);
+  $this->get(route('sto.panel',$sto))->assertOk()->assertSee('SOJ, MMJ, kelompok, HPP belum diisi')->assertSee('id="sto-'.$sto->id.'"',false);
   $this->get('/')->assertOk()->assertSee('SOJ kosong 1 · MMJ kosong 1')->assertDontSee('STO belum lengkap.')->assertDontSee('Verifikasi')->assertDontSee('Pemakaian');
  }
  public function test_soj_and_mmj_can_be_filled_and_warning_updates(): void {
   [$u,$sto]=$this->commitedSto();
   $this->patch(route('sto.references',$sto),['soj'=>'SOJ-001','mmj'=>'','_modal'=>'sto-'.$sto->id,'_form'=>'references'])->assertRedirect()->assertSessionHas('reopen','sto-'.$sto->id);
   $this->assertSame('SOJ-001',$sto->fresh()->soj);$this->assertNull($sto->fresh()->mmj);
-  $this->get(route('sto.panel',$sto))->assertSee('MMJ kosong</span>',false)->assertDontSee('SOJ &amp; MMJ kosong',false);
+  $this->get(route('sto.panel',$sto))->assertSee('MMJ, kelompok, HPP belum diisi')->assertDontSee('SOJ, MMJ, kelompok');
   $this->patch(route('sto.references',$sto),['soj'=>' SOJ-001 ','mmj'=>'MMJ-77'])->assertRedirect();
   $this->assertSame('MMJ-77',$sto->fresh()->mmj);$this->assertSame([],$sto->fresh()->missingReferences());
   $this->get(route('sto.index'))->assertDontSee('belum lengkap</span>',false);
@@ -76,7 +76,7 @@ class StoFlowTest extends TestCase {
   $this->assertSame('1108260.00',(string)$sto->items[0]->amount);   // 84,6 x 13.100
   $this->assertSame('10130.06',(string)$sto->items[1]->amount);     // 10,125 x 1.000,50 = 10.130,0625 dibulatkan
   $this->assertSame('1118390.06',(string)$sto->total);
-  $this->get(route('sto.index'))->assertOk()->assertSee('5320099001')->assertSee('Input manual');
+  $this->get(route('sto.index'))->assertOk()->assertSee('5320099001')->assertSee('Ditambah manual');
  }
  public function test_create_validation_errors_use_sto_bag_and_keep_input(): void {
   $u=$this->user();
@@ -257,7 +257,7 @@ class StoFlowTest extends TestCase {
   $this->get(route('sto.preview',$batch))->assertOk()->assertSee('1 STO gagal dibaca')->assertSee('Lanjut ke tambah manual');
   $this->post(route('sto.commit',$batch))->assertSessionHas('success','0 STO disimpan. 1 STO gagal dibaca bisa ditambahkan manual.');
   $this->get(route('sto.index'));
-  $html=$this->get(route('sto.index'))->assertSee('1 STO gagal dibaca, perlu ditambahkan manual')->assertSee('7770000001')->getContent();
+  $html=$this->get(route('sto.index'))->assertSee('1 STO belum tersimpan')->assertSee('id="failed-modal"',false)->assertSee('7770000001')->getContent();
   $this->assertStringContainsString('data-prefill=',$html);$this->assertStringContainsString('&quot;origin&quot;:&quot;Gresik&quot;',$html);
   $this->assertStringNotContainsString("Mary's <b>",$html);$this->assertStringContainsString('Mary&#039;s &lt;b&gt;x&lt;/b&gt;',$html); // teks dari PDF di-escape
   $this->get(route('sto.batch-pdf',$batch))->assertOk();
@@ -268,11 +268,11 @@ class StoFlowTest extends TestCase {
   // pemilik menambah manual -> tertaut ke PDF dan hilang dari daftar gagal
   $this->actingAs($u)->post(route('sto.store'),$this->payload(['number'=>'7770000001','import_batch_id'=>$batch->id,'source_page'=>4]))->assertSessionHasNoErrors();
   $sto=Sto::where('number','7770000001')->firstOrFail();$this->assertSame($batch->id,(int)$sto->import_batch_id);$this->assertSame(4,(int)$sto->source_page);
-  $this->get(route('sto.index'));$this->get(route('sto.index'))->assertDontSee('perlu ditambahkan manual');
+  $this->get(route('sto.index'));$this->get(route('sto.index'))->assertDontSee('STO belum tersimpan');
  }
  public function test_failed_list_can_be_dismissed(): void {
   $u=$this->user();$b=ImportBatch::create(['user_id'=>$u->id,'original_name'=>'t.pdf','path'=>'sto/t.pdf','sha256'=>str_repeat('b',64),'warnings'=>[],'payload'=>[],'failed'=>[$this->failedRow()],'status'=>'committed','expires_at'=>now()->addDay()]);
-  $this->actingAs($u)->get(route('sto.index'))->assertSee('perlu ditambahkan manual');
+  $this->actingAs($u)->get(route('sto.index'))->assertSee('STO belum tersimpan');
   $this->post(route('sto.failed.dismiss',$b))->assertRedirect();$this->assertNull($b->fresh()->failed);
   $this->actingAs($this->user('other'))->post(route('sto.failed.dismiss',$b))->assertForbidden();
  }

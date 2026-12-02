@@ -49,11 +49,14 @@
                 <a class="side-link {{ $onTrash ? 'active' : '' }}" href="{{ route('sto.trash') }}" @if($onTrash) aria-current="page" @endif><x-icon name="trash" :size="19" />Sampah @if($trashCount)<span class="side-count">{{ $trashCount }}</span>@endif</a>
             @endif
 
-            <span class="side-label">Data Master</span>
+            @php $onAnyMaster = request()->routeIs('master.show'); @endphp
+            <details class="side-group" @if($onAnyMaster) open @endif>
+            <summary class="side-label">Data Master <x-icon name="chevron-down" :size="14" /></summary>
             @foreach(['kegiatan' => ['tag', 'Kegiatan'], 'kelompok' => ['layers', 'Kelompok Alat'], 'unit' => ['truck', 'Unit Alat'], 'jenis-alat' => ['package', 'Jenis Alat'], 'satuan' => ['ruler', 'Satuan']] as $key => [$icon, $label])
                 @php $on = request()->routeIs('master.show') && $masterType === $key; @endphp
                 <a class="side-link {{ $on ? 'active' : '' }}" href="{{ route('master.show', $key) }}" @if($on) aria-current="page" @endif><x-icon :name="$icon" :size="19" />{{ $label }}</a>
             @endforeach
+            </details>
 
             <span class="side-label">Pengaturan</span>
             @if($isAdmin)

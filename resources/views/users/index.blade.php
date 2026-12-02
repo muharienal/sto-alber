@@ -12,7 +12,7 @@
 <div class="page-head">
     <div>
         <h1>Pengguna</h1>
-        <p class="lead">Admin bisa semua, termasuk menghapus STO dan mengelola pengguna. Petugas input bisa menambah, mengubah, dan melengkapi STO.</p>
+        <p class="lead"><b>Admin</b>: semua akses, termasuk hapus STO dan kelola pengguna. <b>Petugas input</b>: tambah, ubah, dan lengkapi STO.</p>
     </div>
     <div class="head-actions">
         <button type="button" class="btn btn-cta" data-dialog-open="user-create"><x-icon name="plus" :size="16" />Tambah Pengguna</button>

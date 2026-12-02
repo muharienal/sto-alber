@@ -79,4 +79,18 @@ class Format
 
         return trim(preg_replace('/\s+/', ' ', $name)) ?: '—';
     }
+
+    /** Angka untuk diisi ulang di input: "2137960.50" → "2.137.960,5"; null → "". */
+    public static function numberInput(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+        $v = (float) $value;
+        if (abs($v - round($v)) < 0.000001) {
+            return number_format($v, 0, ',', '.');
+        }
+
+        return rtrim(number_format($v, 2, ',', '.'), '0');
+    }
 }

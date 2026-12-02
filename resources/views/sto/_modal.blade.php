@@ -30,7 +30,7 @@
         <div class="titles">
             <h2 id="{{ $id }}-title">STO {{ $sto->number }} <span class="badge badge-{{ \App\Support\Format::activityTone($sto->activity) }}">{{ $sto->activity }}</span></h2>
             <p>
-                <span data-view>@if($hasPdf){{ $sto->batch->original_name }} · halaman {{ $sto->source_page }}@else Input manual @endif</span>
+                <span data-view>@if($hasPdf)Dari {{ $sto->batch->original_name }}, halaman {{ $sto->source_page }}@else Ditambah manual @endif</span>
                 <span data-edit>Ubah data STO</span>
             </p>
         </div>
@@ -41,8 +41,19 @@
         {{-- ===== Tampilan detail ===== --}}
         <div data-view class="view-stack">
 
-            <section class="panel" aria-labelledby="{{ $id }}-refs-title">
-                <h3 id="{{ $id }}-refs-title">Lengkapi data @if($missing)<span class="badge badge-amber">{{ implode(' & ', $missing) }} kosong</span>@endif</h3>
+            @php
+                $gaps = array_merge($missing, $sto->equipment_group_id ? [] : ['kelompok'], $sto->hpp === null ? ['HPP'] : []);
+            @endphp
+            <details class="panel fill-panel" @if($gaps || $refSubmitted) open @endif>
+                <summary id="{{ $id }}-refs-title">
+                    <span class="fp-title">Data pelengkap</span>
+                    @if($gaps)
+                        <span class="badge badge-amber">{{ implode(', ', $gaps) }} belum diisi</span>
+                    @else
+                        <span class="fp-sum">SOJ {{ $sto->soj }} · MMJ {{ $sto->mmj }} · {{ $sto->group?->label() }} · HPP Rp {{ $rupiah($sto->hpp) }}</span>
+                    @endif
+                    <span class="fp-toggle"><x-icon name="chevron-down" :size="18" /></span>
+                </summary>
                 <form method="post" action="{{ route('sto.references', $sto) }}" data-loading>
                     @csrf @method('PATCH')
                     <input type="hidden" name="_modal" value="{{ $id }}">
@@ -58,7 +69,7 @@
                         $gid = (string) $refVal('equipment_group_id', $sto->equipment_group_id ?? '');
                         $gList = collect($groupOptions ?? []);
                         if ($sto->group && ! $gList->contains('id', $sto->group->id)) { $gList->push($sto->group); }
-                        $hppNow = $sto->hpp === null ? '' : rtrim(rtrim(number_format((float) $sto->hpp, 2, '.', ''), '0'), '.');
+                        $hppNow = \App\Support\Format::numberInput($sto->hpp);
                     @endphp
                     <div class="form-grid">
                         <div class="field">
@@ -72,7 +83,7 @@
                         <div class="field">
                             <label class="field-label" for="{{ $id }}-group">Kelompok alat</label>
                             <select class="select {{ $refBag->has('equipment_group_id') ? 'is-invalid' : '' }}" id="{{ $id }}-group" name="equipment_group_id">
-                                <option value="">Tanpa kelompok</option>
+                                <option value="">Belum dipilih</option>
                                 @foreach($gList as $g)
                                     <option value="{{ $g->id }}" @selected($gid === (string) $g->id)>{{ $g->label() }}@if($g->units) · unit {{ $g->units }}@endif</option>
                                 @endforeach
@@ -80,14 +91,14 @@
                         </div>
                         <div class="field">
                             <label class="field-label" for="{{ $id }}-hpp">HPP (Rp)</label>
-                            <input class="input num {{ $refBag->has('hpp') ? 'is-invalid' : '' }}" id="{{ $id }}-hpp" name="hpp" value="{{ $refVal('hpp', $hppNow) }}" inputmode="decimal" autocomplete="off" placeholder="mis. 3500000">
+                            <input class="input num {{ $refBag->has('hpp') ? 'is-invalid' : '' }}" id="{{ $id }}-hpp" name="hpp" value="{{ $refVal('hpp', $hppNow) }}" inputmode="decimal" autocomplete="off" placeholder="mis. 3.500.000">
                         </div>
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary btn-sm" data-submit data-loading-text="Menyimpan…"><x-icon name="check" :size="16" /><span>Simpan</span></button>
                     </div>
                 </form>
-            </section>
+            </details>
 
             <div class="detail-cols">
                 <section class="panel">
@@ -175,7 +186,7 @@
             <section class="panel" aria-labelledby="{{ $id }}-log-title">
                 <h3 id="{{ $id }}-log-title">Riwayat</h3>
                 @if($sto->activities->isEmpty())
-                    <p class="hint">Belum ada catatan. Riwayat mulai dicatat sejak fitur ini dipasang.</p>
+                    <p class="hint">Belum ada perubahan yang tercatat.</p>
                 @else
                     <ol class="timeline">
                         @foreach($sto->activities->take(15) as $log)
@@ -217,7 +228,7 @@
     <div class="modal-foot" data-view>
         <div class="foot-main">
             @can('admin')
-                <button type="button" class="btn btn-danger-soft" data-delete-toggle><x-icon name="trash" :size="18" />Hapus</button>
+                <button type="button" class="btn btn-danger-soft" data-delete-toggle aria-label="Hapus STO"><x-icon name="trash" :size="18" /><span class="lbl">Hapus</span></button>
             @else
                 <span></span>
             @endcan
