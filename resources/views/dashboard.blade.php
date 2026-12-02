@@ -19,6 +19,7 @@
         <p class="lead">{{ $period->label() }}</p>
     </div>
     <div class="head-actions">
+        <a class="btn btn-secondary" href="{{ route('laporan') }}"><x-icon name="calendar" :size="16" />Laporan bulanan</a>
         <a class="btn btn-secondary" href="{{ route('rekap', $period->query()) }}"><x-icon name="chart" :size="16" />Lihat rekap</a>
     </div>
 </div>
@@ -37,13 +38,13 @@
         <span class="kpi-ico tone-blue"><x-icon name="wallet" :size="20" /></span>
         <span class="kpi-l">Total Nilai</span>
         <span class="kpi-n money"><small>Rp</small>{{ $n($amount) }}</span>
-        <span class="kpi-f">Jumlah biaya STO</span>
+        <span class="kpi-f">@if($withHpp)Laba Rp {{ $n($profit) }} ({{ $withHpp }} STO ber-HPP)@else Jumlah biaya STO · HPP belum diisi @endif</span>
     </a>
     <a class="kpi" href="{{ route('rekap', $period->query()) }}">
         <span class="kpi-ico tone-yellow"><x-icon name="package" :size="20" /></span>
         <span class="kpi-l">Total Tonase</span>
         <span class="kpi-n">{{ Format::ton($tonnage) }} <small>TON</small></span>
-        <span class="kpi-f">@if($otherUnitRows){{ $otherUnitRows }} baris bersatuan lain tidak dihitung @else Barang bersatuan TON/KG @endif</span>
+        <span class="kpi-f">@if($otherUnitRows){{ $otherUnitRows }} baris bersatuan lain tidak dihitung @else Dari satuan {{ \App\Support\Tonnage::countedText() }} @endif</span>
     </a>
     <a class="kpi {{ $incomplete > 0 ? 'is-warn' : 'is-ok' }}" href="{{ $quickUrl }}">
         <span class="kpi-ico {{ $incomplete > 0 ? 'tone-amber' : 'tone-green' }}"><x-icon :name="$incomplete > 0 ? 'file-alert' : 'file-check'" :size="20" /></span>
@@ -98,7 +99,7 @@
                 @foreach($latest as $sto)
                     <li>
                         <a class="recent" href="{{ route('sto.index', ['open' => $sto->id]) }}">
-                            <span class="chip-icon {{ $sto->activity === 'BONGKAR' ? 'tone-blue' : 'tone-teal' }}"><x-icon name="file" :size="18" /></span>
+                            <span class="chip-icon tone-{{ \App\Support\Format::activityTone($sto->activity) }}"><x-icon name="file" :size="18" /></span>
                             <span class="info">
                                 <strong>{{ $sto->number }}</strong>
                                 <small>{{ $sto->document_date->format('d/m/Y') }} · {{ $sto->activity }}@if($sto->missingReferences()) · {{ implode(' & ', $sto->missingReferences()) }} kosong @endif</small>
@@ -112,13 +113,30 @@
     </section>
 </div>
 
-<div class="grid-2">
-    <section class="card">
-        <div class="card-head"><div><h2>Jenis Kegiatan</h2><p>Bongkar dan muat, {{ $period->isAll() ? 'seluruh periode' : 'dalam periode ini' }}.</p></div></div>
-        <div class="card-body">
-            @include('components.donut', ['value' => $bongkar, 'total' => $total, 'label' => 'Bongkar', 'other' => 'Muat', 'color' => '#27272A', 'rest' => '#FACC15'])
-        </div>
-    </section>
+<div class="grid-3">
+    @foreach([['Per Kegiatan', $byActivity, 'activity'], ['Per Kelompok Alat', $byGroup, 'kelompok']] as [$title, $list, $param])
+        <section class="card">
+            <div class="card-head"><div><h2>{{ $title }}</h2><p>{{ $period->isAll() ? 'Seluruh periode' : 'Dalam periode ini' }}, menurut jumlah STO.</p></div></div>
+            <div class="card-body">
+                @if($list->isEmpty())
+                    <p class="muted">Belum ada data.</p>
+                @else
+                    @php $maxN = max(1, $list->max('n')); @endphp
+                    <ul class="hbars">
+                        @foreach($list->take(8) as $row)
+                            <li>
+                                <a href="{{ route('sto.index', $period->query() + [$param => $param === 'activity' ? $row['label'] : $row['id']]) }}">
+                                    <span class="hb-label">{{ $row['label'] }}</span>
+                                    <span class="hb-val"><b>{{ $n($row['n']) }}</b> STO · Rp {{ $n($row['amount']) }}</span>
+                                    <span class="hb-track"><i style="width:{{ max(2, round($row['n'] / $maxN * 100)) }}%"></i></span>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        </section>
+    @endforeach
     <section class="card">
         <div class="card-head"><div><h2>Kelengkapan SOJ &amp; MMJ</h2><p>Seluruh STO, tidak terpengaruh periode.</p></div></div>
         <div class="card-body">

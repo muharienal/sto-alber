@@ -22,11 +22,13 @@ class StoActivity extends Model
         'number' => 'Nomor STO',
         'document_date' => 'Tanggal',
         'activity' => 'Kegiatan',
+        'group' => 'Kelompok alat',
         'origin' => 'Asal',
         'destination' => 'Tujuan',
         'soj' => 'SOJ',
         'mmj' => 'MMJ',
         'total' => 'Total',
+        'hpp' => 'HPP',
         'items' => 'Barang',
     ];
 
@@ -34,7 +36,7 @@ class StoActivity extends Model
         'imported' => 'Diimpor dari PDF',
         'created' => 'Ditambahkan manual',
         'updated' => 'Data diubah',
-        'references' => 'SOJ/MMJ diisi',
+        'references' => 'Dilengkapi (isi cepat)',
         'deleted' => 'Dipindah ke Sampah',
         'restored' => 'Dipulihkan dari Sampah',
         'purged' => 'Dihapus permanen',

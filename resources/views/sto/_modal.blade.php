@@ -19,16 +19,16 @@
         if ($value === null || $value === '') { return 'kosong'; }
         return match ($field) {
             'document_date' => \Illuminate\Support\Carbon::parse($value)->format('d/m/Y'),
-            'total' => 'Rp '.$rupiah($value),
+            'total', 'hpp' => 'Rp '.$rupiah($value),
             default => \Illuminate\Support\Str::limit(preg_replace('/\s+/', ' ', (string) $value), 60),
         };
     };
 @endphp
 <dialog class="modal modal-lg {{ $editing ? 'is-editing' : '' }}" id="{{ $id }}" aria-labelledby="{{ $id }}-title" @if($autoOpen) data-autoopen @endif>
     <div class="modal-head">
-        <span class="chip-icon {{ $sto->activity === 'BONGKAR' ? 'tone-blue' : 'tone-teal' }}"><x-icon name="file" :size="20" /></span>
+        <span class="chip-icon tone-{{ \App\Support\Format::activityTone($sto->activity) }}"><x-icon name="file" :size="20" /></span>
         <div class="titles">
-            <h2 id="{{ $id }}-title">STO {{ $sto->number }} <span class="badge {{ $sto->activity === 'BONGKAR' ? 'badge-blue' : 'badge-teal' }}">{{ $sto->activity }}</span></h2>
+            <h2 id="{{ $id }}-title">STO {{ $sto->number }} <span class="badge badge-{{ \App\Support\Format::activityTone($sto->activity) }}">{{ $sto->activity }}</span></h2>
             <p>
                 <span data-view>@if($hasPdf){{ $sto->batch->original_name }} · halaman {{ $sto->source_page }}@else Input manual @endif</span>
                 <span data-edit>Ubah data STO</span>
@@ -42,7 +42,7 @@
         <div data-view class="view-stack">
 
             <section class="panel" aria-labelledby="{{ $id }}-refs-title">
-                <h3 id="{{ $id }}-refs-title">SOJ &amp; MMJ @if($missing)<span class="badge badge-amber">{{ implode(' & ', $missing) }} kosong</span>@endif</h3>
+                <h3 id="{{ $id }}-refs-title">Lengkapi data @if($missing)<span class="badge badge-amber">{{ implode(' & ', $missing) }} kosong</span>@endif</h3>
                 <form method="post" action="{{ route('sto.references', $sto) }}" data-loading>
                     @csrf @method('PATCH')
                     <input type="hidden" name="_modal" value="{{ $id }}">
@@ -53,14 +53,34 @@
                             <ul>@foreach($refBag->all() as $message)<li>{{ $message }}</li>@endforeach</ul>
                         </div>
                     @endif
+                    @php
+                        $refVal = fn (string $k, $now) => $refSubmitted ? old($k, '') : $now;
+                        $gid = (string) $refVal('equipment_group_id', $sto->equipment_group_id ?? '');
+                        $gList = collect($groupOptions ?? []);
+                        if ($sto->group && ! $gList->contains('id', $sto->group->id)) { $gList->push($sto->group); }
+                        $hppNow = $sto->hpp === null ? '' : rtrim(rtrim(number_format((float) $sto->hpp, 2, '.', ''), '0'), '.');
+                    @endphp
                     <div class="form-grid">
                         <div class="field">
-                            <label class="field-label" for="{{ $id }}-soj">SOJ</label>
-                            <input class="input {{ $refBag->has('soj') ? 'is-invalid' : '' }}" id="{{ $id }}-soj" name="soj" value="{{ $refSubmitted ? old('soj', '') : $sto->soj }}" maxlength="100" autocomplete="off">
+                            <label class="field-label" for="{{ $id }}-soj">SOJ <span class="optional">(status finish)</span></label>
+                            <input class="input {{ $refBag->has('soj') ? 'is-invalid' : '' }}" id="{{ $id }}-soj" name="soj" value="{{ $refVal('soj', $sto->soj) }}" maxlength="100" autocomplete="off">
                         </div>
                         <div class="field">
                             <label class="field-label" for="{{ $id }}-mmj">MMJ</label>
-                            <input class="input {{ $refBag->has('mmj') ? 'is-invalid' : '' }}" id="{{ $id }}-mmj" name="mmj" value="{{ $refSubmitted ? old('mmj', '') : $sto->mmj }}" maxlength="100" autocomplete="off">
+                            <input class="input {{ $refBag->has('mmj') ? 'is-invalid' : '' }}" id="{{ $id }}-mmj" name="mmj" value="{{ $refVal('mmj', $sto->mmj) }}" maxlength="100" autocomplete="off">
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="{{ $id }}-group">Kelompok alat</label>
+                            <select class="select {{ $refBag->has('equipment_group_id') ? 'is-invalid' : '' }}" id="{{ $id }}-group" name="equipment_group_id">
+                                <option value="">Tanpa kelompok</option>
+                                @foreach($gList as $g)
+                                    <option value="{{ $g->id }}" @selected($gid === (string) $g->id)>{{ $g->label() }}@if($g->units) · unit {{ $g->units }}@endif</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="{{ $id }}-hpp">HPP (Rp)</label>
+                            <input class="input num {{ $refBag->has('hpp') ? 'is-invalid' : '' }}" id="{{ $id }}-hpp" name="hpp" value="{{ $refVal('hpp', $hppNow) }}" inputmode="decimal" autocomplete="off" placeholder="mis. 3500000">
                         </div>
                     </div>
                     <div class="form-actions">
@@ -74,6 +94,11 @@
                     <h3>Informasi</h3>
                     <dl class="dl">
                         <div><dt>Tanggal</dt><dd class="num">{{ $sto->document_date->format('d/m/Y') }}</dd></div>
+                        <div><dt>Kegiatan</dt><dd>{{ $sto->activity }}</dd></div>
+                        <div><dt>Kelompok alat</dt><dd>@if($sto->group){{ $sto->group->label() }}@if($sto->group->units)<br><small class="muted">unit {{ $sto->group->units }}</small>@endif @else<span class="muted">Belum dipilih</span>@endif</dd></div>
+                        <div><dt>Biaya (Total)</dt><dd class="num">Rp {{ $rupiah($sto->total) }}</dd></div>
+                        <div><dt>HPP</dt><dd class="num">@if($sto->hpp !== null)Rp {{ $rupiah($sto->hpp) }}@else<span class="muted">Belum ada</span>@endif</dd></div>
+                        <div><dt>Laba</dt><dd class="num">@if($sto->hpp !== null)<b class="{{ $sto->profit() < 0 ? 'neg' : '' }}">Rp {{ $rupiah($sto->profit()) }}</b>@else<span class="muted">—</span>@endif</dd></div>
                         <div><dt>Dibuat</dt><dd><span class="num">{{ $sto->created_at->format('d/m/Y H:i') }}</span>@if($sto->creator) · {{ $who($sto->creator) }}@endif</dd></div>
                         <div><dt>Terakhir diubah</dt><dd><span class="num">{{ $sto->updated_at->format('d/m/Y H:i') }}</span>@if($sto->updater ?? $sto->creator) · {{ $who($sto->updater ?? $sto->creator) }}@endif</dd></div>
                     </dl>
@@ -86,6 +111,28 @@
                     </div>
                 </section>
             </div>
+
+            @php
+                $po = array_filter([
+                    'Moda' => $sto->mode,
+                    'Referensi' => $sto->reference,
+                    'Kondisi Penyerahan' => $sto->delivery_terms,
+                    'Pemilik Barang' => $sto->owner,
+                    'Sampai paling lambat' => $sto->arrive_by?->format('d/m/Y'),
+                    'Ambil paling lambat' => $sto->pickup_by?->format('d/m/Y'),
+                ]);
+            @endphp
+            @if($po || $sto->po_note)
+                <section class="panel po-panel">
+                    <h3>Keterangan PO</h3>
+                    @if($po)
+                        <dl class="dl">@foreach($po as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>@endforeach</dl>
+                    @endif
+                    @if($sto->po_note)
+                        <div class="po-note"><small>Note PO STO</small><p>{!! nl2br(e($sto->po_note)) !!}</p></div>
+                    @endif
+                </section>
+            @endif
 
             <section aria-labelledby="{{ $id }}-items-title">
                 <h3 class="section-title" id="{{ $id }}-items-title">Barang <span class="count-pill">{{ $sto->items->count() }} baris</span></h3>

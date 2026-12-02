@@ -3,3 +3,4 @@
 /database/*.sqlite*
 /.phpunit.cache
 /tests/Fixtures/STO.pdf
+/tests/Fixtures/STO-2026-*.pdf

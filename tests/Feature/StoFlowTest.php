@@ -10,7 +10,7 @@ class StoFlowTest extends TestCase {
  use RefreshDatabase;
  private function user(string $name='admin', string $role='admin'): User {return User::create(['name'=>$name,'username'=>$name,'email'=>$name.'@example.com','password'=>'SecureExample123!','role'=>$role,'is_active'=>true]);}
  private function batch(User $user): ImportBatch {return ImportBatch::create(['user_id'=>$user->id,'original_name'=>'test.pdf','path'=>'sto/test.pdf','sha256'=>str_repeat('a',64),'warnings'=>[],'payload'=>[$this->row(),$this->row()],'expires_at'=>now()->addDay()]);}
- private function row(): array {return ['number'=>'1234567890','document_date'=>'2026-01-05','activity'=>'BONGKAR','origin'=>'Gresik','destination'=>'Malang','total'=>'200.00','source_page'=>1,'notes'=>[],'items'=>[['line'=>1,'name'=>'Urea','quantity'=>'2.000','unit'=>'TON','rate'=>'100.00','amount'=>'200.00']]];}
+ private function row(): array {return ['number'=>'1234567890','document_date'=>'2026-01-05','activity'=>'Pemindahan','origin'=>'Gresik','destination'=>'Malang','total'=>'200.00','source_page'=>1,'notes'=>[],'items'=>[['line'=>1,'name'=>'Urea','quantity'=>'2.000','unit'=>'TON','rate'=>'100.00','amount'=>'200.00']]];}
  public function test_guest_cannot_access_master_or_pdf(): void {$this->get('/sto')->assertRedirect('/login');$this->get('/sto/1/pdf')->assertRedirect('/login');}
  public function test_login_and_logout(): void {$u=$this->user();$this->post('/login',['username'=>$u->username,'password'=>'SecureExample123!'])->assertRedirect('/');$this->assertAuthenticatedAs($u);$this->post('/logout')->assertRedirect('/login');$this->assertGuest();}
  public function test_login_throttles_wrong_passwords(): void {$u=$this->user();for($i=0;$i<6;$i++)$this->post('/login',['username'=>$u->username,'password'=>'wrong'])->assertSessionHasErrors('username');$this->assertGuest();}
@@ -35,7 +35,7 @@ class StoFlowTest extends TestCase {
 
  private function payload(array $override=[]): array {
   return array_replace([
-   'number'=>'5320099001','document_date'=>'2026-10-05','activity'=>'MUAT','origin'=>"GD PKT PADIMAS 1\nGresik",'destination'=>"GD PKT LAMPUNG\nLampung",
+   'number'=>'5320099001','document_date'=>'2026-10-05','activity'=>'Loading Muat','origin'=>"GD PKT PADIMAS 1\nGresik",'destination'=>"GD PKT LAMPUNG\nLampung",
    'soj'=>'','mmj'=>'',
    'items'=>[['name'=>'NPK 14-12-16','quantity'=>'84.6','unit'=>'ton','rate'=>'13100'],['name'=>'Urea','quantity'=>'10.125','unit'=>'TON','rate'=>'1000.50']],
   ],$override);
@@ -94,7 +94,7 @@ class StoFlowTest extends TestCase {
   $this->post(route('sto.store'),$this->payload(['number'=>'5320099002']));
   $first=Sto::where('number','5320099001')->firstOrFail();
   $this->put(route('sto.update',$first),$this->payload(['number'=>'5320099002']))->assertSessionHasErrors('number',null,'sto');
-  $this->put(route('sto.update',$first),$this->payload(['activity'=>'BONGKAR']))->assertSessionHasNoErrors();$this->assertSame('BONGKAR',$first->fresh()->activity);
+  $this->put(route('sto.update',$first),$this->payload(['activity'=>'Pemindahan']))->assertSessionHasNoErrors();$this->assertSame('Pemindahan',$first->fresh()->activity);
  }
  public function test_sto_can_be_edited_including_items_and_soj_mmj(): void {
   [$u,$sto]=$this->commitedSto();
@@ -142,7 +142,7 @@ class StoFlowTest extends TestCase {
   $this->put(route('sto.update',$sto),$this->payload(['number'=>$sto->number,'soj'=>'SOJ-1','origin'=>'Gresik Baru','items'=>[['name'=>'Urea','quantity'=>'3','unit'=>'TON','rate'=>'100']]]));
   $upd=\App\Models\StoActivity::where('action','updated')->sole()->changes;
   $this->assertSame(['Gresik','Gresik Baru'],$upd['origin']);$this->assertSame(['200.00','300.00'],$upd['total']);$this->assertArrayHasKey('items',$upd);
-  $this->get(route('sto.index',['open'=>$sto->id]))->assertSee('Riwayat')->assertSee('SOJ/MMJ diisi')->assertSee('Gresik Baru');
+  $this->get(route('sto.index',['open'=>$sto->id]))->assertSee('Riwayat')->assertSee('Dilengkapi (isi cepat)')->assertSee('Gresik Baru');
  }
  public function test_search_and_completeness_filters(): void {
   $u=$this->user();$this->actingAs($u);
@@ -172,7 +172,7 @@ class StoFlowTest extends TestCase {
   $xml=$this->sheetXml($this->get(route('sto.export',['completeness'=>'incomplete'])));
   $this->assertStringContainsString('5320000002',$xml);$this->assertStringNotContainsString('5320000001',$xml);
   // Total STO hanya di baris barang pertama (2 barang -> 1 total) agar kolom bisa dijumlah
-  $this->assertSame(1,preg_match_all('/<c r="N\d+"/',$xml) - 1);      // 1 STO -> tepat 1 sel Total STO (dikurangi judul)
+  $this->assertSame(1,preg_match_all('/<c r="O\d+"/',$xml) - 1);      // 1 STO -> tepat 1 sel Total STO (dikurangi judul)
   $this->assertSame(2,preg_match_all('/<c r="J\d+"/',$xml) - 1);       // 2 baris barang (dikurangi judul)
   $this->assertStringContainsString('<v>1118390.06</v>',$xml);        // 84,6×13.100 + 10,125×1.000,50
  }
@@ -191,8 +191,8 @@ class StoFlowTest extends TestCase {
   $this->actingAs($u)->post('/sto/upload',[])->assertSessionHasErrors(['pdf'=>'Pilih file PDF terlebih dahulu.']);
   $this->put(route('password.update'),['current_password'=>'salah','password'=>'pendek','password_confirmation'=>'lain'])
    ->assertSessionHasErrors(['current_password'=>'Password saat ini salah.']);
-  $this->put(route('password.update'),['current_password'=>'SecureExample123!','password'=>'pendek','password_confirmation'=>'pendek'])
-   ->assertSessionHasErrors(['password'=>'Password baru minimal 12 karakter.']);
+  $this->put(route('password.update'),['current_password'=>'SecureExample123!','password'=>'abc12','password_confirmation'=>'abc12'])
+   ->assertSessionHasErrors(['password'=>'Password baru minimal 6 karakter.']);
  }
  public function test_commit_message_omits_zero_duplicates(): void {
   $u=$this->user();$b=ImportBatch::create(['user_id'=>$u->id,'original_name'=>'t.pdf','path'=>'sto/t.pdf','sha256'=>str_repeat('a',64),'warnings'=>[],'payload'=>[$this->row()],'expires_at'=>now()->addDay()]);
@@ -242,13 +242,13 @@ class StoFlowTest extends TestCase {
    $a->id=>['soj'=>'SOJ-A','soj_awal'=>'','mmj'=>'MMJ-A','mmj_awal'=>''],
    $b->id=>['soj'=>'','soj_awal'=>'','mmj'=>'MMJ-LAMA','mmj_awal'=>'MMJ-LAMA'],   // tidak diubah
    $c->id=>['soj'=>'SOJ-C','soj_awal'=>'','mmj'=>'','mmj_awal'=>''],
-  ]])->assertRedirect(route('sto.index',['mode'=>'isi']))->assertSessionHas('success','SOJ/MMJ 1 STO disimpan. 1 STO dilewati karena sudah diubah orang lain: 5320000003. Periksa lagi.');
+  ]])->assertRedirect(route('sto.index',['mode'=>'isi']))->assertSessionHas('success','Data 1 STO disimpan. 1 STO dilewati karena sudah diubah orang lain: 5320000003. Periksa lagi.');
   $this->assertSame(['SOJ-A','MMJ-A'],[$a->fresh()->soj,$a->fresh()->mmj]);
   $this->assertSame('DIUBAH-ORANG-LAIN',$c->fresh()->soj);
   $this->assertSame(1,\App\Models\StoActivity::where('action','references')->count());
   $this->assertSame('Isi cepat',\App\Models\StoActivity::where('action','references')->value('note'));
  }
- private function failedRow(): array {return ['number'=>'7770000001','source_page'=>4,'activity'=>'MUAT','origin'=>'Gresik','destination'=>"Gudang St. Mary's <b>x</b>",'items'=>[['name'=>'Urea','quantity'=>'5.000','unit'=>'TON','rate'=>'']],'message'=>'Tanggal dokumen tidak valid.'];}
+ private function failedRow(): array {return ['number'=>'7770000001','source_page'=>4,'activity'=>'Loading Muat','origin'=>'Gresik','destination'=>"Gudang St. Mary's <b>x</b>",'items'=>[['name'=>'Urea','quantity'=>'5.000','unit'=>'TON','rate'=>'']],'message'=>'Tanggal dokumen tidak valid.'];}
  public function test_failed_rows_can_be_added_manually_with_pdf_link(): void {
   Storage::fake('local');$u=$this->user();
   $this->mock(StoPdfParser::class,fn($m)=>$m->shouldReceive('parse')->once()->andReturn(['rows'=>[],'warnings'=>['x'],'failed'=>[$this->failedRow()]]));

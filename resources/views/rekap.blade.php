@@ -9,6 +9,7 @@
     $tables = [
         ['id' => 'rekap-bulan', 'title' => 'Per Bulan', 'head' => 'Bulan', 'rows' => $byMonth, 'icon' => 'calendar'],
         ['id' => 'rekap-kegiatan', 'title' => 'Per Kegiatan', 'head' => 'Kegiatan', 'rows' => $byActivity, 'icon' => 'layers'],
+        ['id' => 'rekap-kelompok', 'title' => 'Per Kelompok Alat', 'head' => 'Kelompok alat', 'rows' => $byGroup, 'icon' => 'package'],
         ['id' => 'rekap-rute', 'title' => 'Per Rute', 'head' => 'Rute (asal → tujuan)', 'rows' => $byRoute, 'icon' => 'arrow-right'],
     ];
 @endphp
@@ -25,10 +26,11 @@
 
 <div class="no-print">@include('partials.period', ['periodRoute' => 'rekap'])</div>
 
-<div class="rekap-sum">
+<div class="rekap-sum rekap-sum-4">
     <div><span>STO</span><strong>{{ $rp($summary['stos']) }}</strong></div>
     <div><span>Tonase</span><strong>{{ $ton($summary['ton']) }} <small>TON</small></strong></div>
     <div><span>Nilai</span><strong><small>Rp</small> {{ $rp($summary['amount']) }}</strong></div>
+    <div><span>Laba @if($summary['hpp_missing'])<em>({{ $summary['hpp_missing'] }} STO belum ada HPP)</em>@endif</span><strong><small>Rp</small> {{ $rp($summary['profit']) }}</strong></div>
 </div>
 
 @if($summary['stos'] === 0)
@@ -46,7 +48,7 @@
                 <div class="card-head"><div class="card-title"><span class="chip-icon tone-yellow"><x-icon :name="$t['icon']" :size="18" /></span><h2 id="{{ $t['id'] }}">{{ $t['title'] }}</h2></div></div>
                 <div class="table-scroll" tabindex="0" role="region" aria-label="Rekap {{ strtolower($t['title']) }}">
                     <table class="data-table rekap-table">
-                        <thead><tr><th scope="col">{{ $t['head'] }}</th><th scope="col" class="ta-r">STO</th><th scope="col" class="ta-r">Tonase</th><th scope="col" class="ta-r">Nilai (Rp)</th></tr></thead>
+                        <thead><tr><th scope="col">{{ $t['head'] }}</th><th scope="col" class="ta-r">STO</th><th scope="col" class="ta-r">Tonase</th><th scope="col" class="ta-r">Nilai (Rp)</th><th scope="col" class="ta-r">Laba (Rp)</th></tr></thead>
                         <tbody>
                             @foreach($t['rows'] as $row)
                                 <tr>
@@ -54,11 +56,12 @@
                                     <td class="num ta-r">{{ $rp($row['stos']) }}</td>
                                     <td class="num ta-r">{{ $ton($row['ton']) }}</td>
                                     <td class="num ta-r">{{ $rp($row['amount']) }}</td>
+                                    <td class="num ta-r">{{ $rp($row['profit']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
                         @if(count($t['rows']) > 1)
-                            <tfoot><tr><th scope="row">Total</th><td class="num ta-r">{{ $rp($summary['stos']) }}</td><td class="num ta-r">{{ $ton($summary['ton']) }}</td><td class="num ta-r">{{ $rp($summary['amount']) }}</td></tr></tfoot>
+                            <tfoot><tr><th scope="row">Total</th><td class="num ta-r">{{ $rp($summary['stos']) }}</td><td class="num ta-r">{{ $ton($summary['ton']) }}</td><td class="num ta-r">{{ $rp($summary['amount']) }}</td><td class="num ta-r">{{ $rp($summary['profit']) }}</td></tr></tfoot>
                         @endif
                     </table>
                 </div>
@@ -87,6 +90,6 @@
             </div>
         </section>
     </div>
-    <p class="hint rekap-note">Tonase dihitung dari barang bersatuan TON dan KG (KG dibagi 1.000). Satuan lain tetap masuk ke STO dan nilai, tetapi tidak ke tonase.</p>
+    <p class="hint rekap-note">Tonase dihitung dari satuan yang punya faktor ton di menu <a href="{{ route('master.show', 'satuan') }}">Satuan</a> ({{ \App\Support\Tonnage::countedText() }}). Satuan lain tetap masuk ke STO dan nilai, tetapi tidak ke tonase. Laba hanya dari STO yang HPP-nya sudah diisi.</p>
 @endif
 @endsection

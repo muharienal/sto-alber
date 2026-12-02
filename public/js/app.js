@@ -363,7 +363,7 @@
       if (e.key !== 'Enter' || !e.target.matches('[data-quick-input]')) { return; }
       e.preventDefault();
       var next = inputs[inputs.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
-      if (next) { next.focus(); next.select(); }
+      if (next) { next.focus(); if (next.select) { next.select(); } }
     });
     quickForm.addEventListener('submit', function () { submitting = true; });
     window.addEventListener('beforeunload', function (e) {
@@ -419,4 +419,37 @@
   document.addEventListener('click', function (e) {
     if (e.target.closest('[data-print]')) { window.print(); }
   });
+
+  // Pratinjau impor: isi kegiatan / kelompok alat yang masih kosong sekaligus.
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-fill-empty]')) { return; }
+    var act = document.querySelector('[data-fill-select="activity"]');
+    var grp = document.querySelector('[data-fill-select="group"]');
+    if (act && act.value) {
+      document.querySelectorAll('select.pv-activity').forEach(function (s) {
+        if (!s.value) { s.value = act.value; s.classList.remove('is-empty'); s.setCustomValidity(''); var tr = s.closest('tr'); if (tr) { tr.classList.remove('is-attn'); } }
+      });
+    }
+    if (grp && grp.value) {
+      document.querySelectorAll('select.pv-group').forEach(function (s) { if (!s.value) { s.value = grp.value; } });
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var s = e.target.closest('select.pv-activity');
+    if (!s) { return; }
+    s.classList.toggle('is-empty', !s.value);
+    s.closest('tr') && s.closest('tr').classList.toggle('is-attn', !s.value);
+  });
+
+  // Pesan bahasa Indonesia bila kegiatan belum dipilih saat menyimpan.
+  document.addEventListener('invalid', function (e) {
+    var s = e.target;
+    if (s.matches && s.matches('select.pv-activity')) {
+      s.setCustomValidity(s.value ? '' : 'Pilih Bongkar atau Muat untuk STO ini.');
+      s.classList.add('is-empty');
+    }
+  }, true);
+  document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('select.pv-activity')) { e.target.setCustomValidity(''); }
+  }, true);
 })();

@@ -16,10 +16,56 @@ class StoPdfParser
         }
         $text = '';
         foreach ($pages as $i => $page) {
-            $text .= "\n[[PAGE:".($i + 1)."]]\n".$page->getText();
+            $text .= "\n[[PAGE:".($i + 1)."]]\n".$this->pageText($page);
         }
 
         return $this->parseText($text);
+    }
+
+    /**
+     * Susun ulang teks halaman per baris dari posisi tiap potongan teks.
+     * Sebagian PDF (mis. Foxit PDF Printer) menyimpan tiap kata terpisah tanpa karakter spasi,
+     * sehingga getText() menghasilkan "AsalBarang:" dan "690TON". Dengan posisi X/Y, kata pada
+     * baris yang sama digabung kembali dengan spasi, urut kiri ke kanan.
+     */
+    private function pageText($page): string
+    {
+        try {
+            $chunks = $page->getDataTm();
+        } catch (\Throwable) {
+            $chunks = [];
+        }
+        $chunks = array_values(array_filter($chunks, fn ($c) => isset($c[0][4], $c[0][5], $c[1]) && trim((string) $c[1]) !== ''));
+        // Bila PDF menyimpan per huruf, penyusunan ulang justru memecah kata: pakai teks bawaan.
+        $single = count(array_filter($chunks, fn ($c) => mb_strlen(trim((string) $c[1])) === 1));
+        if ($chunks === [] || $single > count($chunks) * 0.6) {
+            return $page->getText();
+        }
+
+        $lines = [];
+        foreach ($chunks as [$matrix, $content]) {
+            $x = (float) $matrix[4];
+            $y = (float) $matrix[5];
+            $key = null;
+            foreach ($lines as $k => $line) {
+                if (abs($line['y'] - $y) <= 2.0) {
+                    $key = $k;
+                    break;
+                }
+            }
+            if ($key === null) {
+                $lines[] = ['y' => $y, 'parts' => []];
+                $key = array_key_last($lines);
+            }
+            $lines[$key]['parts'][] = [$x, trim(preg_replace('/\s+/u', ' ', (string) $content))];
+        }
+        usort($lines, fn ($a, $b) => $b['y'] <=> $a['y']);
+
+        return implode("\n", array_map(function ($line) {
+            usort($line['parts'], fn ($a, $b) => $a[0] <=> $b[0]);
+
+            return implode(' ', array_column($line['parts'], 1));
+        }, $lines));
     }
 
     /**
@@ -59,7 +105,8 @@ class StoPdfParser
                 }
             };
 
-            $read('activity', fn () => $this->activity($block));
+            $partial += $this->info($block);
+            $partial['activity_hint'] = $this->activityHint($block, $partial);
             $read('document_date', fn () => $this->date($block));
             $read('origin', fn () => $this->location($block, 'Asal', 'Tujuan\s+Barang'));
             $read('destination', fn () => $this->location($block, 'Tujuan', 'Moda'));
@@ -76,14 +123,14 @@ class StoPdfParser
                 $rows[] = [
                     'number' => $number,
                     'document_date' => $partial['document_date'],
-                    'activity' => $partial['activity'],
+                    'activity_hint' => $partial['activity_hint'],
                     'origin' => $partial['origin'],
                     'destination' => $partial['destination'],
                     'total' => $partial['total'],
                     'source_page' => $page,
                     'items' => $partial['items'],
                     'notes' => array_values(array_unique($notes)),
-                ];
+                ] + array_intersect_key($partial, array_flip(self::INFO_FIELDS));
             } else {
                 $message = implode(' ', array_unique($errors));
                 $warnings[] = "STO $number (halaman $page): ".$message;
@@ -164,29 +211,86 @@ class StoPdfParser
     }
 
     /**
-     * Jenis kegiatan dibaca dari kalimat pembuka tiap STO, bukan dari pilihan pengguna:
-     *   "Mohon dibongkar barang berikut :"            => BONGKAR
-     *   "Mohon dilaksanakan pemuatan barang berikut :" => MUAT
-     * Bila kalimat tidak ditemukan, bagian kepala dokumen (sebelum "Asal Barang") diperiksa.
-     * Jika hasilnya tidak ada atau ambigu (memuat kedua kata), STO ditolak agar tidak salah simpan.
+     * Teks petunjuk kegiatan dari dokumen, untuk ditebak dengan kata kunci di Data Master (ActivityGuesser):
+     * kalimat pembuka ("Mohon dilaksanakan pemuatan barang berikut"), Referensi, Kondisi Penyerahan, dan Note PO STO.
      */
-    private function activity(string $block): string
+    private function activityHint(string $block, array $info): string
     {
         $text = trim(preg_replace('/\s+/u', ' ', preg_replace('/\[\[PAGE:\d+\]\]/', '', $block)));
-        if (preg_match('/\bMohon\b(.{0,120}?)\bberikut\b/iu', $text, $m)) {
-            $scope = $m[1];
-        } elseif (preg_match('/^(.*?)\bAsal\s+Barang\b/iu', $text, $h)) {
-            $scope = $h[1];
-        } else {
-            $scope = '';
-        }
-        $bongkar = (bool) preg_match('/\b\w*bongkar\w*\b/iu', $scope);
-        $muat = (bool) preg_match('/\b\w*muat\w*\b/iu', $scope);
-        if ($bongkar === $muat) {
-            throw new RuntimeException($bongkar ? 'Kegiatan ambigu: memuat kata bongkar dan muat sekaligus.' : 'Kegiatan (bongkar/muat) tidak ditemukan.');
+        $opening = preg_match('/\bMohon\b(.{0,120}?)\bberikut\b/iu', $text, $m) ? 'Mohon'.$m[1] : '';
+
+        return trim(implode("\n", array_filter([$opening, $info['reference'] ?? null, $info['delivery_terms'] ?? null, $info['po_note'] ?? null])));
+    }
+
+    /** Kolom keterangan PO yang ikut disimpan bila ada. */
+    public const INFO_FIELDS = ['mode', 'delivery_terms', 'reference', 'owner', 'arrive_by', 'pickup_by', 'po_note'];
+
+    /** Keterangan PO: Moda, Kondisi Penyerahan, Referensi, Pemilik Barang, batas waktu, dan Note PO STO. */
+    private function info(string $block): array
+    {
+        $block = preg_replace('/\[\[PAGE:\d+\]\]/', '', $block);
+        // Hanya bagian kepala (sampai tabel barang), agar "Referensi" di dalam Note tidak terbaca.
+        $head = preg_split('/\bNo\.?\s+Nama\s+Barang\b/i', $block, 2)[0];
+        $field = function (string $label) use ($head): ?string {
+            if (! preg_match('/^[ \t]*'.$label.'[ \t]*:[ \t]*(.*)$/imu', $head, $m)) {
+                return null;
+            }
+            $value = trim(preg_replace('/\s+/u', ' ', $m[1]));
+
+            return $value === '' ? null : mb_substr($value, 0, 250);
+        };
+
+        $out = [
+            'mode' => ($v = $field('Moda')) ? mb_substr($v, 0, 30) : null,
+            'delivery_terms' => $field('Kondisi\s+Penyerahan'),
+            'reference' => $field('Referensi'),
+            'owner' => ($v = $field('Pemilik\s+Barang')) ? mb_substr($v, 0, 150) : null,
+            'arrive_by' => $this->longDate($field('Batas\s+Waktu\s+Sampai\s+di\s+Tujuan')),
+            'pickup_by' => $this->longDate($field('Batas\s+Waktu\s+Pengambilan')),
+            'po_note' => null,
+        ];
+
+        // Note PO STO: dari label sampai blok tanda tangan (baris nama penerima / garis bawah).
+        if (preg_match('/\bNote\s+PO\s+STO\s*:?(.*)$/isu', $block, $n)) {
+            $recipient = preg_match('/Kepada\s+Yth\s*:\s*\n\s*([^\n]+)/iu', $block, $r) ? trim($r[1]) : null;
+            $lines = [];
+            foreach (preg_split('/\n/', $n[1]) as $i => $line) {
+                $line = trim(preg_replace('/\s+/u', ' ', $line));
+                if ($i === 0) {
+                    $line = ltrim($line, ': ');
+                }
+                if (str_contains($line, '___') || ($recipient && $i > 0 && str_starts_with(mb_strtoupper($line), mb_strtoupper($recipient)))) {
+                    break;
+                }
+                if ($line !== '') {
+                    $lines[] = $line;
+                }
+            }
+            $out['po_note'] = $lines ? mb_substr(implode("\n", $lines), 0, 2000) : null;
         }
 
-        return $bongkar ? 'BONGKAR' : 'MUAT';
+        return $out;
+    }
+
+    /** "31 October 2026" / "31 Oktober 2026" / "31.10.2026" → "2026-10-31", atau null. */
+    private function longDate(?string $value): ?string
+    {
+        if (! $value) {
+            return null;
+        }
+        if (preg_match('/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/', $value, $d) && checkdate((int) $d[2], (int) $d[1], (int) $d[3])) {
+            return sprintf('%04d-%02d-%02d', $d[3], $d[2], $d[1]);
+        }
+        $months = ['jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'may' => 5, 'mei' => 5, 'jun' => 6, 'jul' => 7, 'aug' => 8, 'agu' => 8, 'agt' => 8,
+            'sep' => 9, 'oct' => 10, 'okt' => 10, 'nov' => 11, 'dec' => 12, 'des' => 12];
+        if (preg_match('/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/i', $value, $d)) {
+            $month = $months[strtolower(substr($d[2], 0, 3))] ?? null;
+            if ($month && checkdate($month, (int) $d[1], (int) $d[3])) {
+                return sprintf('%04d-%02d-%02d', $d[3], $month, $d[1]);
+            }
+        }
+
+        return null;
     }
 
     private function location(string $block, string $label, string $next): string

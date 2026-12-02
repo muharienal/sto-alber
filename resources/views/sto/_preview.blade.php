@@ -4,6 +4,18 @@
     $dupCount = collect($rows)->where('duplicate', true)->count();
     $failed = $batch->failed ?? [];
     $failCount = count($failed);
+    $needChoice = collect($rows)->where('duplicate', false)->filter(fn ($r) => empty($r['activity']))->count();
+    $place = function (?string $address) {
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\n/', (string) $address))));
+        // Baris pertama = nama tempat; bila nama terpotong ke baris kedua (mis. "...PT PETROKIMIA" + "GRESIK"), gabungkan.
+        $name = array_shift($lines) ?? '—';
+        if ($lines && preg_match('/^[A-Z0-9 ,.&()\-]+$/', $lines[0]) && ! preg_match('/^(JL|JALAN)\b/i', $lines[0]) && mb_strlen($lines[0]) <= 25 && ! str_contains($lines[0], ',')) {
+            $name .= ' '.array_shift($lines);
+        }
+
+        return [$name, implode(', ', $lines)];
+    };
+
 @endphp
 <dialog class="modal" id="preview-modal" open autofocus data-autoopen data-persistent aria-labelledby="preview-title">
     <div class="modal-head">
@@ -20,6 +32,9 @@
             <div><span class="chip-icon tone-dark"><x-icon name="layers" :size="20" /></span><div><strong>{{ count($rows) }}</strong><span>STO terbaca</span></div></div>
             <div><span class="chip-icon tone-green"><x-icon name="check-circle" :size="20" /></span><div><strong>{{ $newCount }}</strong><span>Akan disimpan</span></div></div>
             <div><span class="chip-icon {{ $dupCount ? 'tone-amber' : 'tone-gray' }}"><x-icon :name="$dupCount ? 'alert' : 'shield'" :size="20" /></span><div><strong>{{ $dupCount }}</strong><span>Duplikat (dilewati)</span></div></div>
+            @if($needChoice)
+                <div class="is-attn"><span class="chip-icon tone-amber"><x-icon name="edit" :size="20" /></span><div><strong>{{ $needChoice }}</strong><span>Kegiatan perlu dipilih</span></div></div>
+            @endif
             @if($failCount)
                 <div><span class="chip-icon tone-red"><x-icon name="file-alert" :size="20" /></span><div><strong>{{ $failCount }}</strong><span>Gagal dibaca</span></div></div>
             @endif
@@ -49,34 +64,103 @@
         @endif
 
         @if(count($rows))
+        @error('activity')
+            <div class="alert alert-error" role="alert"><x-icon name="alert" :size="18" /><p>{{ $message }}</p></div>
+        @enderror
+        <div class="pv-choose {{ $needChoice ? '' : 'is-calm' }}" role="group" aria-label="Isi sekaligus">
+            <x-icon name="info" :size="18" />
+            <p>
+                @if($needChoice)<strong>{{ $needChoice }} STO belum ada kegiatannya.</strong> Dokumen tidak memberi petunjuk yang jelas.@else Kegiatan sudah ditebak dari isi dokumen. @endif
+                Cek kolom <b>Kegiatan</b> dan pilih <b>Kelompok alat</b>. Isi sekaligus untuk baris yang masih kosong:
+            </p>
+            <span class="pv-choose-btns">
+                <select class="select input-sm" data-fill-select="activity" aria-label="Kegiatan untuk baris kosong">
+                    <option value="">Kegiatan…</option>
+                    @foreach($activityOptions as $name)<option value="{{ $name }}">{{ $name }}</option>@endforeach
+                </select>
+                <select class="select input-sm" data-fill-select="group" aria-label="Kelompok untuk baris kosong">
+                    <option value="">Kelompok alat…</option>
+                    @foreach($groupOptions as $g)<option value="{{ $g->id }}">{{ $g->label() }}</option>@endforeach
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" data-fill-empty>Isi yang kosong</button>
+            </span>
+            @if($groupOptions->isEmpty())
+                <p class="pv-nogroup">Belum ada kelompok alat. Tambahkan di menu <a href="{{ route('master.show', 'kelompok') }}" target="_blank" rel="noopener">Kelompok Alat</a>, lalu muat ulang halaman ini.</p>
+            @endif
+        </div>
         <div class="table-card">
             <div class="table-scroll" tabindex="0" role="region" aria-label="Hasil bacaan PDF">
-                <table class="data-table compact stack-table">
+                <table class="data-table compact stack-table pv-table">
                     <thead>
                         <tr>
                             <th scope="col">No</th>
-                            <th scope="col">Nomor STO</th>
-                            <th scope="col">Halaman</th>
-                            <th scope="col">Tanggal</th>
-                            <th scope="col">Kegiatan</th>
-                            <th scope="col">Rute</th>
+                            <th scope="col">STO</th>
+                            <th scope="col">Kegiatan &amp; kelompok</th>
+                            <th scope="col">Asal → Tujuan</th>
                             <th scope="col">Barang</th>
-                            <th scope="col" class="ta-r">Total</th>
-                            <th scope="col">Status</th>
+                            <th scope="col" class="ta-r">Total (Rp)</th>
+                            <th scope="col">Keterangan PO</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach($rows as $row)
-                            <tr class="{{ $row['duplicate'] ? 'is-dup' : '' }}">
+                            @php
+                                [$fromName, $fromAddr] = $place($row['origin']);
+                                [$toName, $toAddr] = $place($row['destination']);
+                                $chosen = (string) old('activity.'.$row['number'], $row['activity'] ?? '');
+                                $info = array_filter([
+                                    'Moda' => $row['mode'] ?? null,
+                                    'Referensi' => $row['reference'] ?? null,
+                                    'Kondisi' => $row['delivery_terms'] ?? null,
+                                    'Pemilik' => $row['owner'] ?? null,
+                                    'Batas tiba' => isset($row['arrive_by']) ? $date($row['arrive_by']) : null,
+                                    'Batas ambil' => isset($row['pickup_by']) ? $date($row['pickup_by']) : null,
+                                ]);
+                            @endphp
+                            <tr class="{{ $row['duplicate'] ? 'is-dup' : '' }} {{ ! $row['duplicate'] && ! $chosen ? 'is-attn' : '' }}">
                                 <td data-label="No" class="col-no num">{{ $loop->iteration }}</td>
-                                <td data-label="Nomor STO"><span class="sto-no">{{ $row['number'] }}</span></td>
-                                <td data-label="Halaman" class="num">{{ $row['source_page'] }}</td>
-                                <td data-label="Tanggal" class="num" style="white-space:nowrap">{{ $date($row['document_date']) }}</td>
-                                <td data-label="Kegiatan"><span class="badge {{ $row['activity'] === 'BONGKAR' ? 'badge-blue' : 'badge-teal' }}">{{ $row['activity'] }}</span></td>
-                                <td data-label="Rute" class="route-cell">
-                                    <div>
-                                        <div><small>Asal</small><span class="addr">{{ $row['origin'] }}</span></div>
-                                        <div class="to"><small>Tujuan</small><span class="addr">{{ $row['destination'] }}</span></div>
+                                <td data-label="STO">
+                                    <div class="pv-sto">
+                                        <span class="sto-no">{{ $row['number'] }}</span>
+                                        <span>Tanggal <b class="num">{{ $date($row['document_date']) }}</b></span>
+                                        <a href="{{ route('sto.batch-pdf', $batch) }}#page={{ $row['source_page'] }}" target="_blank" rel="noopener">Lihat PDF, halaman {{ $row['source_page'] }}</a>
+                                        <span class="badge {{ $row['duplicate'] ? 'badge-amber' : 'badge-green' }}">{{ $row['trashed'] ?? false ? 'Ada di Sampah, dilewati' : ($row['duplicate'] ? 'Sudah ada, dilewati' : 'Baru') }}</span>
+                                        @foreach($row['notes'] as $note)<p class="notes">{{ $note }}</p>@endforeach
+                                    </div>
+                                </td>
+                                <td data-label="Kegiatan & kelompok">
+                                    @if($row['duplicate'])
+                                        @if($row['activity'])<span class="badge badge-{{ \App\Support\Format::activityTone($row['activity']) }}">{{ $row['activity'] }}</span>@else<span class="muted">—</span>@endif
+                                    @else
+                                        @php
+                                            $cands = $row['activity_candidates'] ?? [];
+                                            $list = $activityOptions;
+                                            if ($chosen && ! in_array($chosen, $list, true)) { $list[] = $chosen; }
+                                            $chosenGroup = (string) old('group.'.$row['number'], '');
+                                        @endphp
+                                        <select class="select pv-activity {{ $chosen ? '' : 'is-empty' }}" name="activity[{{ $row['number'] }}]" form="commit-form" aria-label="Kegiatan STO {{ $row['number'] }}" required>
+                                            <option value="" @selected(! $chosen)>Pilih kegiatan…</option>
+                                            @foreach($list as $name)<option value="{{ $name }}" @selected($chosen === $name)>{{ $name }}</option>@endforeach
+                                        </select>
+                                        <small class="pv-hint {{ $row['activity'] ? 'is-warn' : '' }}">
+                                            @if($row['activity'])
+                                                Ditebak dari isi dokumen. Mohon dicek.
+                                            @elseif(count($cands))
+                                                Kemungkinan: {{ implode(' / ', $cands) }}. Pilih yang sesuai.
+                                            @else
+                                                Tidak ada petunjuk di dokumen. Pilih sendiri.
+                                            @endif
+                                        </small>
+                                        <select class="select pv-group" name="group[{{ $row['number'] }}]" form="commit-form" aria-label="Kelompok alat STO {{ $row['number'] }}">
+                                            <option value="">Kelompok alat…</option>
+                                            @foreach($groupOptions as $g)<option value="{{ $g->id }}" @selected($chosenGroup === (string) $g->id)>{{ $g->label() }}</option>@endforeach
+                                        </select>
+                                    @endif
+                                </td>
+                                <td data-label="Asal → Tujuan">
+                                    <div class="pv-route">
+                                        <div><small>Asal</small><strong>{{ $fromName }}</strong>@if($fromAddr)<span>{{ $fromAddr }}</span>@endif</div>
+                                        <div><small>Tujuan</small><strong>{{ $toName }}</strong>@if($toAddr)<span>{{ $toAddr }}</span>@endif</div>
                                     </div>
                                 </td>
                                 <td data-label="Barang">
@@ -84,16 +168,21 @@
                                         @foreach($row['items'] as $item)
                                             <div class="li">
                                                 <strong>{{ $item['name'] }}</strong>
-                                                <span>{{ $qty($item['quantity']) }} {{ $item['unit'] }} × {{ $rupiah($item['rate']) }} = {{ $rupiah($item['amount']) }}</span>
+                                                <span><b>{{ $qty($item['quantity']) }} {{ $item['unit'] }}</b> × Rp {{ $rupiah($item['rate']) }} = Rp {{ $rupiah($item['amount']) }}</span>
                                             </div>
                                         @endforeach
                                     </div>
                                 </td>
-                                <td data-label="Total" class="total ta-r">{{ $rupiah($row['total']) }}</td>
-                                <td data-label="Status">
-                                    <div>
-                                        <span class="badge {{ $row['duplicate'] ? 'badge-amber' : 'badge-green' }}">{{ $row['trashed'] ?? false ? 'Ada di Sampah' : ($row['duplicate'] ? 'Duplikat' : 'Baru') }}</span>
-                                        @foreach($row['notes'] as $note)<p class="notes">{{ $note }}</p>@endforeach
+                                <td data-label="Total (Rp)" class="total ta-r">{{ $rupiah($row['total']) }}</td>
+                                <td data-label="Keterangan PO">
+                                    <div class="pv-info">
+                                        @if($info)
+                                            <dl>@foreach($info as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>@endforeach</dl>
+                                        @endif
+                                        @if(! empty($row['po_note']))
+                                            <details><summary>Note PO STO</summary><p>{!! nl2br(e($row['po_note'])) !!}</p></details>
+                                        @endif
+                                        @if(! $info && empty($row['po_note']))<span class="muted">—</span>@endif
                                     </div>
                                 </td>
                             </tr>

@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Activity;
 use App\Models\Sto;
+use App\Support\Format;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -25,12 +27,19 @@ class StoRequest extends FormRequest
         $items = $this->input('items');
         $this->merge([
             'items' => is_array($items) ? array_values(array_filter($items, 'is_array')) : [],
+            'hpp' => Format::parseNumber($this->input('hpp')),
+            'equipment_group_id' => $this->input('equipment_group_id') ?: null,
         ]);
     }
 
     public function rules(): array
     {
         $current = $this->route('sto');
+        // Kegiatan aktif di Data Master; nilai lama STO yang diubah tetap boleh walau kegiatannya sudah nonaktif.
+        $activities = Activity::where('is_active', true)->pluck('name')->all();
+        if ($current instanceof Sto) {
+            $activities[] = $current->activity;
+        }
 
         return [
             'number' => [
@@ -46,7 +55,11 @@ class StoRequest extends FormRequest
                 },
             ],
             'document_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
-            'activity' => ['required', 'in:BONGKAR,MUAT'],
+            'activity' => ['required', 'string', Rule::in($activities)],
+            'equipment_group_id' => ['nullable', 'integer', Rule::exists('equipment_groups', 'id')->where(fn ($q) => $q->where('is_active', true)->when(
+                $current instanceof Sto && $current->equipment_group_id, fn ($q) => $q->orWhere('id', $current->equipment_group_id)
+            ))],
+            'hpp' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999'],
             'origin' => ['required', 'string', 'max:1000'],
             'destination' => ['required', 'string', 'max:1000'],
             'soj' => ['nullable', 'string', 'max:100'],

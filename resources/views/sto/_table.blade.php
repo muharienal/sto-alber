@@ -9,8 +9,7 @@
                         <th scope="col">Nomor STO</th>
                         <th scope="col">Tanggal</th>
                         <th scope="col">Kegiatan</th>
-                        <th scope="col">Asal</th>
-                        <th scope="col">Tujuan</th>
+                        <th scope="col">Dari → Ke</th>
                         <th scope="col">Nama Barang</th>
                         <th scope="col" class="ta-r">Qty</th>
                         <th scope="col" class="ta-r">Tarif</th>
@@ -33,15 +32,14 @@
                                     <td rowspan="{{ $span }}" class="col-no num">{{ $no }}</td>
                                     <td rowspan="{{ $span }}"><button type="button" class="sto-no link-btn" data-dialog-open="sto-{{ $sto->id }}">{{ $sto->number }}</button></td>
                                     <td rowspan="{{ $span }}" class="num" style="white-space:nowrap">{{ $sto->document_date->format('d/m/Y') }}</td>
-                                    <td rowspan="{{ $span }}"><span class="badge {{ $sto->activity === 'BONGKAR' ? 'badge-blue' : 'badge-teal' }}">{{ $sto->activity }}</span></td>
-                                    <td rowspan="{{ $span }}" class="place"><div class="clamp" title="{{ $sto->origin }}">{{ $sto->origin }}</div></td>
-                                    <td rowspan="{{ $span }}" class="place"><div class="clamp" title="{{ $sto->destination }}">{{ $sto->destination }}</div></td>
+                                    <td rowspan="{{ $span }}" class="act-cell"><span class="badge badge-{{ \App\Support\Format::activityTone($sto->activity) }}">{{ $sto->activity }}</span>@if($sto->group)<small class="grp" title="Unit {{ $sto->group->units }}">{{ $sto->group->label() }}</small>@endif</td>
+                                    <td rowspan="{{ $span }}" class="place short-route"><span title="{{ $sto->origin }}">{{ \App\Support\Format::place($sto->origin) }}</span><span class="to" title="{{ $sto->destination }}">→ {{ \App\Support\Format::place($sto->destination) }}</span></td>
                                 @endif
                                 <td class="item name">{{ $item?->name ?? '—' }}</td>
                                 <td class="item ta-r qty">@if($item){{ $qty($item->quantity) }} <span class="unit">{{ $item->unit }}</span>@else — @endif</td>
                                 <td class="item ta-r">{{ $item ? $rupiah($item->rate) : '—' }}</td>
                                 @if($i === 0)
-                                    <td rowspan="{{ $span }}" class="total ta-r">{{ $rupiah($sto->total) }}</td>
+                                    <td rowspan="{{ $span }}" class="total ta-r">{{ $rupiah($sto->total) }}@if($sto->hpp !== null)<small class="profit {{ $sto->profit() < 0 ? 'is-neg' : '' }}">Laba {{ $rupiah($sto->profit()) }}</small>@endif</td>
                                     <td rowspan="{{ $span }}" class="refs">
                                         <div class="ref"><small>SOJ</small>@if(filled($sto->soj))<span>{{ $sto->soj }}</span>@else<span class="badge badge-amber">Kosong</span>@endif</div>
                                         <div class="ref"><small>MMJ</small>@if(filled($sto->mmj))<span>{{ $sto->mmj }}</span>@else<span class="badge badge-amber">Kosong</span>@endif</div>
@@ -72,7 +70,8 @@
                     <span class="date num">{{ $sto->document_date->format('d/m/Y') }}</span>
                 </div>
                 <div class="badges">
-                    <span class="badge {{ $sto->activity === 'BONGKAR' ? 'badge-blue' : 'badge-teal' }}">{{ $sto->activity }}</span>
+                    <span class="badge badge-{{ \App\Support\Format::activityTone($sto->activity) }}">{{ $sto->activity }}</span>
+                    @if($sto->group)<span class="badge badge-gray">{{ $sto->group->label() }}</span>@endif
                     @if($sto->missingReferences())
                         <span class="badge badge-amber">{{ implode(' & ', $sto->missingReferences()) }} kosong</span>
                     @endif
@@ -94,6 +93,7 @@
                     @endforeach
                 </ul>
                 <div class="sum"><span>Total</span><strong>Rp {{ $rupiah($sto->total) }}</strong></div>
+                @if($sto->hpp !== null)<div class="sum sub"><span>HPP {{ $rupiah($sto->hpp) }} · Laba</span><strong>Rp {{ $rupiah($sto->profit()) }}</strong></div>@endif
                 <div class="actions">
                     <button type="button" class="btn btn-secondary btn-sm" data-dialog-open="sto-{{ $sto->id }}">Detail</button>
                     @if($sto->batch && $sto->source_page)

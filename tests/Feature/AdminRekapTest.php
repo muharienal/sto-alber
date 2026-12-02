@@ -43,7 +43,7 @@ class AdminRekapTest extends TestCase
 
     public function test_petugas_cannot_delete_or_open_admin_pages(): void
     {
-        $sto = $this->sto('1001', '2026-11-02', 'MUAT', [['Urea', 5, 'TON', 500]]);
+        $sto = $this->sto('1001', '2026-11-02', 'Muat', [['Urea', 5, 'TON', 500]]);
         $this->actingAs($this->user('budi', 'petugas'));
 
         $this->delete(route('sto.destroy', $sto))->assertForbidden();
@@ -61,7 +61,7 @@ class AdminRekapTest extends TestCase
 
     public function test_admin_sees_delete_and_admin_menu(): void
     {
-        $sto = $this->sto('1001', '2026-11-02', 'MUAT', [['Urea', 5, 'TON', 500]]);
+        $sto = $this->sto('1001', '2026-11-02', 'Muat', [['Urea', 5, 'TON', 500]]);
         $this->actingAs($this->user());
         $this->get(route('sto.panel', $sto))->assertSee('data-delete-toggle', false);
         $this->get(route('dashboard'))->assertSee(route('sto.trash'))->assertSee(route('users.index'));
@@ -90,7 +90,7 @@ class AdminRekapTest extends TestCase
     public function test_user_form_validation_is_in_indonesian(): void
     {
         $this->actingAs($this->user());
-        $this->post(route('users.store'), ['_modal' => 'user-create', 'name' => '', 'username' => 'Admin Baru', 'role' => 'raja', 'password' => 'pendek', 'password_confirmation' => 'beda'])
+        $this->post(route('users.store'), ['_modal' => 'user-create', 'name' => '', 'username' => 'Admin Baru', 'role' => 'raja', 'password' => 'abc12', 'password_confirmation' => 'beda'])
             ->assertSessionHasErrorsIn('user', ['name', 'username', 'role', 'password']);
         $errors = session('errors')->getBag('user');
         $this->assertSame('Nama wajib diisi.', $errors->first('name'));
@@ -134,9 +134,9 @@ class AdminRekapTest extends TestCase
     public function test_admin_resets_password(): void
     {
         $budi = $this->user('budi', 'petugas');
-        $this->actingAs($this->user())->put(route('users.password', $budi), ['password' => 'GantiBaru12345', 'password_confirmation' => 'GantiBaru12345'])->assertRedirect();
+        $this->actingAs($this->user())->put(route('users.password', $budi), ['password' => 'ganti1', 'password_confirmation' => 'ganti1'])->assertRedirect();
         $this->post('/logout');
-        $this->post('/login', ['username' => 'budi', 'password' => 'GantiBaru12345'])->assertRedirect('/');
+        $this->post('/login', ['username' => 'budi', 'password' => 'ganti1'])->assertRedirect('/');
     }
 
     /* ---------------- Dashboard & rekap ---------------- */
@@ -144,10 +144,10 @@ class AdminRekapTest extends TestCase
     private function sampleData(): void
     {
         Carbon::setTestNow('2026-11-19 10:00:00');
-        $this->sto('2001', '2026-11-03', 'BONGKAR', [['Urea', 19, 'TON', 1900], ['Pupuk NPK', 500, 'KG', 50]], soj: null);
-        $this->sto('2002', '2026-11-10', 'MUAT', [['Urea', 10.5, 'TON', 1050]], origin: "Pelabuhan Gresik\nDermaga", destination: 'Gudang B');
-        $this->sto('2003', '2026-10-20', 'MUAT', [['Urea', 7, 'TON', 700], ['Terpal', 3, 'UNIT', 30]], mmj: null);
-        $this->sto('2004', '2026-11-12', 'MUAT', [['Urea', 99, 'TON', 9900]])->delete(); // di Sampah: tidak dihitung
+        $this->sto('2001', '2026-11-03', 'Bongkar', [['Urea', 19, 'TON', 1900], ['Pupuk NPK', 500, 'KG', 50]], soj: null);
+        $this->sto('2002', '2026-11-10', 'Muat', [['Urea', 10.5, 'TON', 1050]], origin: "Pelabuhan Gresik\nDermaga", destination: 'Gudang B');
+        $this->sto('2003', '2026-10-20', 'Muat', [['Urea', 7, 'TON', 700], ['Terpal', 3, 'UNIT', 30]], mmj: null);
+        $this->sto('2004', '2026-11-12', 'Muat', [['Urea', 99, 'TON', 9900]])->delete(); // di Sampah: tidak dihitung
     }
 
     public function test_dashboard_period_totals_and_tonnage(): void
@@ -160,7 +160,7 @@ class AdminRekapTest extends TestCase
             ->assertViewHas('total', 2)
             ->assertViewHas('amount', 3000.0)
             ->assertViewHas('tonnage', 30.0)
-            ->assertViewHas('bongkar', 1)
+            ->assertViewHas('byActivity', fn ($a) => $a->firstWhere('label', 'Bongkar')['n'] === 1 && $a->firstWhere('label', 'Muat')['n'] === 1)
             ->assertViewHas('incomplete', 2) // kelengkapan selalu seluruh STO
             ->assertViewHas('chart', fn ($c) => $c['daily'] && count($c['bars']) === 30 && $c['bars'][2]['ton'] == 19.5)
             ->assertSee('Bulan ini (1 Nov 2026 – 30 Nov 2026)')
@@ -190,16 +190,16 @@ class AdminRekapTest extends TestCase
         $this->actingAs($this->user('budi', 'petugas'));
 
         $res = $this->get(route('rekap'))->assertOk();
-        $res->assertViewHas('summary', ['stos' => 3, 'ton' => 37.0, 'amount' => 3730.0]);
+        $res->assertViewHas('summary', ['stos' => 3, 'ton' => 37.0, 'amount' => 3730.0, 'profit' => 0.0, 'hpp_missing' => 3]);
         $res->assertViewHas('byMonth', fn ($m) => array_keys($m) === ['2026-10', '2026-11'] && $m['2026-11']['ton'] == 30.0 && $m['2026-11']['label'] === 'November 2026');
-        $res->assertViewHas('byActivity', fn ($a) => $a['BONGKAR']['stos'] === 1 && $a['MUAT']['amount'] == 1780.0);
+        $res->assertViewHas('byActivity', fn ($a) => $a['Bongkar']['stos'] === 1 && $a['Muat']['amount'] == 1780.0);
         $res->assertViewHas('byRoute', fn ($r) => isset($r['Gudang A → Gudang B'], $r['Pelabuhan Gresik → Gudang B']) && $r['Gudang A → Gudang B']['stos'] === 2);
         $res->assertViewHas('byItem', fn ($i) => $i->firstWhere('name', 'Urea')->stos == 3 && (float) $i->firstWhere('name', 'Urea')->qty == 36.5);
         $res->assertSee('19,5')->assertSee('Gudang A → Gudang B');
 
         // Filter periode
         $this->get(route('rekap', ['dari' => '2026-10-01', 'sampai' => '2026-10-31']))
-            ->assertViewHas('summary', ['stos' => 1, 'ton' => 7.0, 'amount' => 730.0]);
+            ->assertViewHas('summary', ['stos' => 1, 'ton' => 7.0, 'amount' => 730.0, 'profit' => 0.0, 'hpp_missing' => 1]);
         $this->get(route('rekap', ['dari' => '2025-01-01', 'sampai' => '2025-01-31']))->assertSee('Tidak ada STO pada periode ini');
     }
 }

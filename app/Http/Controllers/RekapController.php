@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EquipmentGroup;
 use App\Models\Sto;
+use App\Support\Format;
 use App\Support\Period;
 use App\Support\Tonnage;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ class RekapController extends Controller
 
         // 1 query: satu baris per STO dengan tonase-nya; dikelompokkan di PHP (per bulan, kegiatan, rute).
         $stos = $period->apply(Sto::toBase(), 'stos.document_date')
-            ->select('stos.id', 'stos.document_date', 'stos.activity', 'stos.origin', 'stos.destination', 'stos.total')
+            ->select('stos.id', 'stos.document_date', 'stos.activity', 'stos.equipment_group_id', 'stos.origin', 'stos.destination', 'stos.total', 'stos.hpp')
             ->selectRaw('(SELECT COALESCE(SUM('.Tonnage::expr().'), 0) FROM sto_items WHERE sto_items.sto_id = stos.id) AS ton')
             ->orderBy('stos.document_date')
             ->get();
@@ -42,12 +44,18 @@ class RekapController extends Controller
         $byActivity = $this->group($stos, fn ($s) => $s->activity);
         ksort($byActivity);
 
-        $byRoute = $this->group($stos, fn ($s) => $this->place($s->origin).' → '.$this->place($s->destination));
+        $groups = EquipmentGroup::get()->keyBy('id');
+        $byGroup = $this->group($stos, fn ($s) => $s->equipment_group_id ? ($groups[$s->equipment_group_id]?->label() ?? '—') : 'Belum dikelompokkan');
+        ksort($byGroup);
+
+        $byRoute = $this->group($stos, fn ($s) => Format::place($s->origin).' → '.Format::place($s->destination));
         uasort($byRoute, fn ($a, $b) => [$b['ton'], $b['amount']] <=> [$a['ton'], $a['amount']]);
 
         return view('rekap', [
             'period' => $period,
-            'summary' => ['stos' => $stos->count(), 'ton' => (float) $stos->sum('ton'), 'amount' => (float) $stos->sum('total')],
+            'summary' => ['stos' => $stos->count(), 'ton' => (float) $stos->sum('ton'), 'amount' => (float) $stos->sum('total'),
+                'profit' => (float) $stos->whereNotNull('hpp')->sum(fn ($s) => (float) $s->total - (float) $s->hpp), 'hpp_missing' => $stos->whereNull('hpp')->count()],
+            'byGroup' => $byGroup,
             'byMonth' => $byMonth,
             'byActivity' => $byActivity,
             'byRoute' => $byRoute,
@@ -61,20 +69,15 @@ class RekapController extends Controller
         $out = [];
         foreach ($stos as $s) {
             $key = $keyOf($s);
-            $out[$key] ??= ['label' => $key, 'stos' => 0, 'ton' => 0.0, 'amount' => 0.0];
+            $out[$key] ??= ['label' => $key, 'stos' => 0, 'ton' => 0.0, 'amount' => 0.0, 'profit' => 0.0];
             $out[$key]['stos']++;
             $out[$key]['ton'] += (float) $s->ton;
             $out[$key]['amount'] += (float) $s->total;
+            if ($s->hpp !== null) {
+                $out[$key]['profit'] += (float) $s->total - (float) $s->hpp;
+            }
         }
 
         return $out;
-    }
-
-    /** Nama tempat untuk rute: baris pertama alamat (nama gudang/pelabuhan), tanpa jalan. */
-    private function place(?string $address): string
-    {
-        $first = trim(strtok(str_replace("\r", '', (string) $address), "\n") ?: '');
-
-        return preg_replace('/\s+/', ' ', $first) ?: '—';
     }
 }

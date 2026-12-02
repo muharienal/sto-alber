@@ -43,7 +43,7 @@
                         <tr data-confirm-scope>
                             <td data-label="Nomor STO"><span class="sto-no">{{ $sto->number }}</span></td>
                             <td data-label="Tanggal" class="num">{{ $sto->document_date->format('d/m/Y') }}</td>
-                            <td data-label="Kegiatan"><span class="badge {{ $sto->activity === 'BONGKAR' ? 'badge-blue' : 'badge-teal' }}">{{ $sto->activity }}</span></td>
+                            <td data-label="Kegiatan"><span class="badge badge-{{ \App\Support\Format::activityTone($sto->activity) }}">{{ $sto->activity }}</span></td>
                             <td data-label="Barang">{{ $sto->items->pluck('name')->implode(', ') ?: '—' }}</td>
                             <td data-label="Total" class="total ta-r">{{ $rupiah($sto->total) }}</td>
                             <td data-label="Dihapus"><span class="num">{{ $sto->deleted_at->format('d/m/Y H:i') }}</span><br><span class="hint">{{ $sto->deleter?->name ?? '—' }}</span></td>

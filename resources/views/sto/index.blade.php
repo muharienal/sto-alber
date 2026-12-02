@@ -20,7 +20,7 @@
 <div class="page-head">
     <div>
         <h1>Master STO</h1>
-        <p class="lead">Cari, periksa, dan lengkapi SOJ/MMJ setiap STO.</p>
+        <p class="lead">Cari, periksa, dan lengkapi SOJ, MMJ, kelompok alat, dan HPP setiap STO.</p>
     </div>
     <div class="head-actions">
         <button type="button" class="btn btn-secondary" data-dialog-open="create-sto"><x-icon name="plus" :size="16" />Tambah STO</button>
@@ -36,14 +36,14 @@
 <section class="card list-card {{ $quick ? 'is-quick' : '' }}" aria-labelledby="list-title">
 <div class="card-head">
     <div>
-        <h2 id="list-title">{{ $quick ? 'Isi cepat SOJ/MMJ' : 'Daftar STO' }} <span class="count-pill">{{ number_format($stos->total(), 0, ',', '.') }} STO</span></h2>
+        <h2 id="list-title">{{ $quick ? 'Lengkapi cepat: SOJ, MMJ, kelompok, HPP' : 'Daftar STO' }} <span class="count-pill">{{ number_format($stos->total(), 0, ',', '.') }} STO</span></h2>
         @if($quick)<p>Hanya kolom yang diubah yang disimpan.</p>@endif
     </div>
     <div class="head-actions">
         @if($quick)
             <a class="btn btn-secondary btn-sm" href="{{ route('sto.index', $filters) }}" data-quick-exit><x-icon name="x" :size="16" />Selesai isi cepat</a>
         @else
-            <a class="btn {{ $incompleteCount ? 'btn-cta' : 'btn-secondary' }} btn-sm" href="{{ route('sto.index', array_merge($filters, ['mode' => 'isi'], $hasFilter ? [] : ['completeness' => 'incomplete'])) }}"><x-icon name="edit" :size="16" />Isi SOJ/MMJ cepat @if($incompleteCount)<span class="btn-count">{{ number_format($incompleteCount, 0, ',', '.') }} belum lengkap</span>@endif</a>
+            <a class="btn {{ $incompleteCount ? 'btn-cta' : 'btn-secondary' }} btn-sm" href="{{ route('sto.index', array_merge($filters, ['mode' => 'isi'], $hasFilter ? [] : ['completeness' => 'incomplete'])) }}"><x-icon name="edit" :size="16" />Lengkapi cepat @if($incompleteCount)<span class="btn-count">{{ number_format($incompleteCount, 0, ',', '.') }} belum lengkap</span>@endif</a>
         @endif
         <a class="btn btn-secondary btn-sm" href="{{ route('sto.export', $filters) }}" title="{{ $hasFilter ? 'Unduh STO sesuai filter yang aktif' : 'Unduh semua STO' }}"><x-icon name="download" :size="16" />{{ $hasFilter ? 'Unduh Excel (hasil filter)' : 'Unduh Excel' }}</a>
     </div>
@@ -54,13 +54,20 @@
     <div class="filter-row">
         <div class="input-icon">
             <x-icon name="search" :size="18" />
-            <input class="input" type="search" name="q" value="{{ request('q') }}" placeholder="Cari nomor, barang, asal, tujuan, SOJ, MMJ" aria-label="Cari nomor STO, nama barang, asal, tujuan, SOJ, atau MMJ" maxlength="100">
+            <input class="input" type="search" name="q" value="{{ request('q') }}" placeholder="Cari nomor, barang, kegiatan, asal, tujuan, SOJ, MMJ" aria-label="Cari nomor STO, nama barang, kegiatan, asal, tujuan, SOJ, atau MMJ" maxlength="100">
         </div>
         <select class="select" name="activity" aria-label="Filter kegiatan">
             <option value="">Semua kegiatan</option>
-            @foreach(['BONGKAR', 'MUAT'] as $v)
+            @foreach($activityOptions as $v)
                 <option value="{{ $v }}" @selected(request('activity') === $v)>{{ $v }}</option>
             @endforeach
+        </select>
+        <select class="select" name="kelompok" aria-label="Filter kelompok alat">
+            <option value="">Semua kelompok</option>
+            @foreach($groupOptions as $g)
+                <option value="{{ $g->id }}" @selected((string) request('kelompok') === (string) $g->id)>{{ $g->label() }}</option>
+            @endforeach
+            <option value="none" @selected(request('kelompok') === 'none')>Belum dikelompokkan</option>
         </select>
         <select class="select" name="completeness" aria-label="Filter kelengkapan SOJ dan MMJ">
             <option value="">Semua kelengkapan</option>

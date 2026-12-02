@@ -56,14 +56,36 @@
         </div>
         <div class="field">
             <label class="field-label" for="{{ $formId }}-activity">Kegiatan</label>
-            @php $activity = $val('activity', $sto?->activity ?? ''); @endphp
+            @php
+                $activity = $val('activity', $sto?->activity ?? '');
+                $activityList = $activityOptions ?? [];
+                if ($activity !== '' && ! in_array($activity, $activityList, true)) {
+                    $activityList[] = $activity;
+                }
+            @endphp
             <select class="select {{ $bag->has('activity') ? 'is-invalid' : '' }}" id="{{ $formId }}-activity" name="activity" required>
-                <option value="" @selected($activity === '')>Pilih</option>
-                <option value="BONGKAR" @selected($activity === 'BONGKAR')>BONGKAR</option>
-                <option value="MUAT" @selected($activity === 'MUAT')>MUAT</option>
+                <option value="" @selected($activity === '')>Pilih kegiatan</option>
+                @foreach($activityList as $name)
+                    <option value="{{ $name }}" @selected($activity === $name)>{{ $name }}</option>
+                @endforeach
             </select>
         </div>
-        <div class="field"></div>
+        <div class="field">
+            <label class="field-label" for="{{ $formId }}-group">Kelompok alat <span class="optional">(opsional)</span></label>
+            @php
+                $groupId = (string) $val('equipment_group_id', $sto?->equipment_group_id ?? '');
+                $groupList = collect($groupOptions ?? []);
+                if ($sto?->group && ! $groupList->contains('id', $sto->group->id)) {
+                    $groupList->push($sto->group);
+                }
+            @endphp
+            <select class="select {{ $bag->has('equipment_group_id') ? 'is-invalid' : '' }}" id="{{ $formId }}-group" name="equipment_group_id">
+                <option value="" @selected($groupId === '')>Tanpa kelompok</option>
+                @foreach($groupList as $g)
+                    <option value="{{ $g->id }}" @selected($groupId === (string) $g->id)>{{ $g->label() }}@if($g->units) · unit {{ $g->units }}@endif</option>
+                @endforeach
+            </select>
+        </div>
         <div class="field">
             <label class="field-label" for="{{ $formId }}-soj">SOJ <span class="optional">(opsional)</span></label>
             <input class="input {{ $bag->has('soj') ? 'is-invalid' : '' }}" id="{{ $formId }}-soj" name="soj" value="{{ $val('soj', $sto?->soj ?? '') }}" maxlength="100" autocomplete="off">
@@ -72,6 +94,12 @@
             <label class="field-label" for="{{ $formId }}-mmj">MMJ <span class="optional">(opsional)</span></label>
             <input class="input {{ $bag->has('mmj') ? 'is-invalid' : '' }}" id="{{ $formId }}-mmj" name="mmj" value="{{ $val('mmj', $sto?->mmj ?? '') }}" maxlength="100" autocomplete="off">
         </div>
+        <div class="field">
+            <label class="field-label" for="{{ $formId }}-hpp">HPP (Rp) <span class="optional">(opsional)</span></label>
+            <input class="input num {{ $bag->has('hpp') ? 'is-invalid' : '' }}" id="{{ $formId }}-hpp" name="hpp" value="{{ $val('hpp', $sto?->hpp !== null && $sto ? $trim($sto->hpp, 2) : '') }}" inputmode="decimal" autocomplete="off" placeholder="mis. 3500000">
+            <span class="hint">Laba = Total − HPP, dihitung otomatis.</span>
+        </div>
+        <div class="field"></div>
         <div class="field">
             <label class="field-label" for="{{ $formId }}-origin">Asal</label>
             <textarea class="textarea {{ $bag->has('origin') ? 'is-invalid' : '' }}" id="{{ $formId }}-origin" name="origin" rows="3" maxlength="1000" required>{{ $val('origin', $sto?->origin ?? '') }}</textarea>
@@ -87,7 +115,7 @@
             <h3>Barang</h3>
             <button type="button" class="btn btn-secondary btn-sm" data-item-add><x-icon name="plus" :size="16" />Tambah baris</button>
         </div>
-        <datalist id="{{ $formId }}-units"><option value="TON"></option><option value="KG"></option><option value="ZAK"></option><option value="PCS"></option></datalist>
+        <datalist id="{{ $formId }}-units">@foreach($unitOptions ?? ['TON', 'KG'] as $u)<option value="{{ $u }}"></option>@endforeach</datalist>
         <div class="item-list" data-item-list>
             @foreach($items as $i => $item)
                 @include('sto._item_row', ['i' => $i, 'item' => $item, 'bag' => $bag, 'rid' => $formId])

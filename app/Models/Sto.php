@@ -16,12 +16,23 @@ class Sto extends Model
 
     protected function casts(): array
     {
-        return ['document_date' => 'date', 'total' => 'decimal:2', 'deleted_at' => 'datetime'];
+        return ['document_date' => 'date', 'arrive_by' => 'date', 'pickup_by' => 'date', 'total' => 'decimal:2', 'hpp' => 'decimal:2', 'deleted_at' => 'datetime'];
     }
 
     public function items(): HasMany
     {
         return $this->hasMany(StoItem::class)->orderBy('line');
+    }
+
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(EquipmentGroup::class, 'equipment_group_id');
+    }
+
+    /** Laba = Total − HPP; null bila HPP belum diisi. */
+    public function profit(): ?float
+    {
+        return $this->hpp === null ? null : (float) $this->total - (float) $this->hpp;
     }
 
     public function batch(): BelongsTo
@@ -81,17 +92,19 @@ class Sto extends Model
      */
     public function snapshot(): array
     {
-        $this->loadMissing('items');
+        $this->loadMissing('items', 'group');
 
         return [
             'number' => $this->number,
             'document_date' => $this->document_date?->format('Y-m-d'),
             'activity' => $this->activity,
+            'group' => $this->group?->label(),
             'origin' => $this->origin,
             'destination' => $this->destination,
             'soj' => blank($this->soj) ? null : $this->soj,
             'mmj' => blank($this->mmj) ? null : $this->mmj,
             'total' => number_format((float) $this->total, 2, '.', ''),
+            'hpp' => $this->hpp === null ? null : number_format((float) $this->hpp, 2, '.', ''),
             'items' => $this->items->map(fn ($i) => implode('|', [$i->name, (float) $i->quantity, $i->unit, (float) $i->rate]))->implode(';'),
             '_item_count' => $this->items->count(),
         ];

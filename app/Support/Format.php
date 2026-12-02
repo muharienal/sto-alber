@@ -30,4 +30,53 @@ class Format
     {
         return self::qty($value, (float) $value >= 100 ? 1 : 3);
     }
+
+    /**
+     * Angka ketikan pengguna → string angka standar, atau null bila kosong.
+     * Menerima "3500000", "3.500.000", "3.500.000,50", "3500000.5", "Rp 3.500.000".
+     * Selain pola itu dikembalikan apa adanya agar validasi menolaknya.
+     */
+    public static function parseNumber(mixed $value): mixed
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+        if (! is_string($value)) {
+            return $value;
+        }
+        $v = preg_replace('/^rp\.?\s*/i', '', str_replace(' ', '', trim($value)));
+        if (preg_match('/^\d{1,3}(\.\d{3})+(,\d+)?$/', $v)) {
+            return str_replace(',', '.', str_replace('.', '', $v));
+        }
+        if (preg_match('/^\d+,\d+$/', $v)) {
+            return str_replace(',', '.', $v);
+        }
+
+        return $v;
+    }
+
+    /** Warna lencana kegiatan: arah bongkar → gelap, muat → kuning, lainnya → abu. */
+    public static function activityTone(?string $activity): string
+    {
+        $a = mb_strtolower((string) $activity);
+
+        return match (true) {
+            str_contains($a, 'bongkar') => 'blue',
+            str_contains($a, 'muat') && ! str_contains($a, 'non muat') => 'teal',
+            default => 'gray',
+        };
+    }
+
+    /**
+     * Nama tempat singkat dari alamat: baris pertama (disambung bila terpotong), tanpa ", PT …".
+     * Contoh: "PLANT GUDANG LINI 1 PELAYANAN, PT PETROKIMIA\nGRESIK\n…" → "PLANT GUDANG LINI 1 PELAYANAN".
+     */
+    public static function place(?string $address): string
+    {
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\n/', str_replace("\r", '', (string) $address)))));
+        $name = $lines[0] ?? '';
+        $name = preg_replace('/\s*,\s*(PT|CV)\b.*$/i', '', $name);
+
+        return trim(preg_replace('/\s+/', ' ', $name)) ?: '—';
+    }
 }

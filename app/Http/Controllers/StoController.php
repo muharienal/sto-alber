@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoRequest;
-use App\Models\{ImportBatch, Sto, StoActivity, StoItem};
+use App\Models\{Activity, EquipmentGroup, ImportBatch, Sto, StoActivity, StoItem};
 use App\Services\StoPdfParser;
-use App\Support\{ImportCleanup, XlsxWriter};
+use App\Support\{ActivityGuesser, Format, ImportCleanup, XlsxWriter};
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\{Cache, DB, Storage};
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class StoController extends Controller
@@ -18,7 +20,7 @@ class StoController extends Controller
      * ------------------------------------------------------------------ */
 
     /** Parameter filter yang dibawa ke tautan (Unduh Excel, isi cepat, paginasi). */
-    public const FILTER_KEYS = ['q', 'activity', 'completeness', 'dari', 'sampai', 'urut'];
+    public const FILTER_KEYS = ['q', 'activity', 'kelompok', 'completeness', 'dari', 'sampai', 'urut'];
 
     public const SORTS = [
         'tanggal_desc' => 'Tanggal STO terbaru',
@@ -36,7 +38,7 @@ class StoController extends Controller
 
     private function filtered(Request $r): Builder
     {
-        $query = Sto::with(['items', 'batch']);
+        $query = Sto::with(['items', 'batch', 'group']);
 
         if ($r->filled('q')) {
             $s = substr(trim((string) $r->q), 0, 100);
@@ -46,11 +48,17 @@ class StoController extends Controller
                     ->orWhere('destination', 'like', "%$s%")
                     ->orWhere('soj', 'like', "%$s%")
                     ->orWhere('mmj', 'like', "%$s%")
+                    ->orWhere('activity', 'like', "%$s%")
                     ->orWhereHas('items', fn ($i) => $i->where('name', 'like', "%$s%"));
             });
         }
-        if (in_array($r->activity, ['BONGKAR', 'MUAT'], true)) {
-            $query->where('activity', $r->activity);
+        if (is_string($r->activity) && $r->activity !== '') {
+            $query->where('activity', mb_substr($r->activity, 0, 100));
+        }
+        if ($r->kelompok === 'none') {
+            $query->whereNull('equipment_group_id');
+        } elseif (ctype_digit((string) $r->kelompok)) {
+            $query->where('equipment_group_id', (int) $r->kelompok);
         }
         if ($r->completeness === 'incomplete') {
             $query->incomplete();
@@ -93,7 +101,7 @@ class StoController extends Controller
             str_starts_with((string) old('_modal'), 'sto-') ? substr((string) old('_modal'), 4) : null,
         ], fn ($id) => ctype_digit((string) $id));
         $dialogStos = $wanted
-            ? Sto::with(['items', 'batch', 'activities', 'creator', 'updater'])->whereKey(array_unique($wanted))->get()
+            ? Sto::with(['items', 'batch', 'group', 'activities', 'creator', 'updater'])->whereKey(array_unique($wanted))->get()
             : collect();
 
         return [
@@ -110,7 +118,7 @@ class StoController extends Controller
     /** Potongan HTML jendela detail satu STO, dimuat saat nomor STO diklik. */
     public function panel(Sto $sto)
     {
-        $sto->load(['items', 'batch', 'activities', 'creator', 'updater']);
+        $sto->load(['items', 'batch', 'group', 'activities', 'creator', 'updater']);
 
         return response()->view('sto._modal', ['sto' => $sto])->header('Cache-Control', 'no-store');
     }
@@ -199,6 +207,19 @@ class StoController extends Controller
                 'pdf' => $e instanceof \RuntimeException ? $e->getMessage() : 'PDF tidak bisa dibuka. Pastikan file tidak rusak atau terkunci.',
             ]);
         }
+        // Kegiatan ditebak dari isi dokumen dengan kata kunci di Data Master; pengimpor mengecek di pratinjau.
+        $guesser = ActivityGuesser::fromDatabase();
+        $guess = function (array $row) use ($guesser) {
+            if (! array_key_exists('activity_hint', $row)) {
+                return $row;
+            }
+            $g = $guesser->guess($row['activity_hint']);
+
+            return ['activity' => $g['activity'], 'activity_candidates' => $g['candidates']] + $row;
+        };
+        $result['rows'] = array_map($guess, $result['rows']);
+        $result['failed'] = array_map(fn ($f) => array_filter($guess($f), fn ($v, $k) => $k !== 'activity_candidates' && $v !== null, ARRAY_FILTER_USE_BOTH), $result['failed'] ?? []);
+
         try {
             $batch = ImportBatch::create([
                 'user_id' => $r->user()->id,
@@ -250,8 +271,23 @@ class StoController extends Controller
 
         $userId = $r->user()->id;
 
-        return Cache::lock('sto-import-global', 120)->block(5, function () use ($batch, $userId) {
-            $counts = DB::transaction(function () use ($batch, $userId) {
+        // Kegiatan dan kelompok alat per STO dari pratinjau. Kegiatan wajib untuk setiap STO baru.
+        $activities = Activity::where('is_active', true)->pluck('name')->all();
+        $groups = EquipmentGroup::where('is_active', true)->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $choices = array_filter((array) $r->input('activity', []), fn ($v) => in_array($v, $activities, true));
+        $groupChoices = array_filter((array) $r->input('group', []), fn ($v) => in_array((string) $v, $groups, true));
+        $activityOf = fn (array $row) => $choices[$row['number']] ?? (in_array($row['activity'] ?? null, $activities, true) ? $row['activity'] : null);
+        $groupOf = fn (array $row) => isset($groupChoices[$row['number']]) ? (int) $groupChoices[$row['number']] : null;
+        $existing = Sto::withTrashed()->whereIn('number', array_column($batch->payload ?? [], 'number'))->pluck('number')->all();
+        $missing = collect($batch->payload ?? [])->reject(fn ($row) => in_array($row['number'], $existing, true) || $activityOf($row))->pluck('number');
+        if ($missing->isNotEmpty() && $batch->status === 'preview' && $batch->expires_at->isFuture()) {
+            return redirect()->route('sto.preview', $batch)->withInput()->withErrors([
+                'activity' => 'Pilih kegiatan untuk STO '.$missing->implode(', ').'.',
+            ]);
+        }
+
+        return Cache::lock('sto-import-global', 120)->block(5, function () use ($batch, $userId, $activityOf, $groupOf) {
+            $counts = DB::transaction(function () use ($batch, $userId, $activityOf, $groupOf) {
                 $b = ImportBatch::whereKey($batch->id)->lockForUpdate()->firstOrFail();
                 abort_unless($b->status === 'preview' && $b->expires_at->isFuture(), 410, 'Pratinjau tidak berlaku.');
                 $saved = 0;
@@ -262,11 +298,13 @@ class StoController extends Controller
                         $skip++;
                         continue;
                     }
-                    $items = $row['items'];
-                    unset($row['items'], $row['notes']);
-                    $sto = Sto::create($row + ['import_batch_id' => $b->id, 'created_by' => $userId, 'updated_by' => $userId]);
-                    $sto->items()->createMany($items);
-                    StoActivity::record($sto, 'imported', [], $b->original_name.' · halaman '.$row['source_page']);
+                    $activity = $activityOf($row);
+                    abort_unless($activity, 422, 'Kegiatan STO '.$row['number'].' belum dipilih.');
+                    $data = Arr::only($row, ['number', 'document_date', 'origin', 'destination', 'total', 'source_page', ...StoPdfParser::INFO_FIELDS]);
+                    $sto = Sto::create($data + ['activity' => $activity, 'equipment_group_id' => $groupOf($row), 'import_batch_id' => $b->id, 'created_by' => $userId, 'updated_by' => $userId]);
+                    $sto->items()->createMany($row['items']);
+                    $how = $activity === ($row['activity'] ?? null) ? 'ditebak dari dokumen, dicek pengimpor' : 'dipilih pengimpor';
+                    StoActivity::record($sto, 'imported', [], $b->original_name.' · halaman '.$row['source_page'].' · kegiatan '.$activity.' '.$how);
                     $saved++;
                 }
                 $b->update(['status' => 'committed', 'payload' => []]);
@@ -360,9 +398,12 @@ class StoController extends Controller
     /** Pengisian cepat SOJ dan MMJ dari modal detail. */
     public function references(Request $r, Sto $sto)
     {
+        $r->merge(['hpp' => Format::parseNumber($r->input('hpp')), 'equipment_group_id' => $r->input('equipment_group_id') ?: null]);
         $data = $r->validateWithBag('sto', [
             'soj' => ['nullable', 'string', 'max:100'],
             'mmj' => ['nullable', 'string', 'max:100'],
+            'equipment_group_id' => ['nullable', 'integer', Rule::in($this->groupIds($sto))],
+            'hpp' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999'],
         ]);
 
         DB::transaction(function () use ($sto, $data, $r) {
@@ -370,38 +411,78 @@ class StoController extends Controller
             $sto->fill([
                 'soj' => $this->nullable($data['soj'] ?? null),
                 'mmj' => $this->nullable($data['mmj'] ?? null),
+                'equipment_group_id' => $data['equipment_group_id'] ?? null,
+                'hpp' => $this->money($data['hpp'] ?? null),
             ]);
             if ($sto->isDirty()) {
                 $sto->updated_by = $r->user()->id;
                 $sto->save();
-                StoActivity::record($sto, 'references', Sto::diff($before, $sto->snapshot()));
+                StoActivity::record($sto->unsetRelation('group'), 'references', Sto::diff($before, $sto->snapshot()));
             }
         });
 
         return back()->with([
-            'success' => "SOJ/MMJ STO {$sto->number} disimpan.",
+            'success' => "Data STO {$sto->number} disimpan.",
             'reopen' => 'sto-'.$sto->id,
         ]);
     }
 
+    /** Kelompok aktif, ditambah kelompok STO ini sendiri (walau sudah nonaktif). */
+    private function groupIds(?Sto $sto = null): array
+    {
+        $ids = EquipmentGroup::where('is_active', true)->pluck('id')->all();
+        if ($sto?->equipment_group_id) {
+            $ids[] = $sto->equipment_group_id;
+        }
+
+        return $ids;
+    }
+
+    private function money(mixed $value): ?string
+    {
+        return $value === null || $value === '' ? null : number_format((float) $value, 2, '.', '');
+    }
+
     /**
-     * Isi cepat SOJ/MMJ untuk banyak STO sekaligus (mode isi cepat di Master STO).
+     * Isi cepat untuk banyak STO sekaligus (mode isi cepat di Master STO): SOJ, MMJ, kelompok alat, HPP.
      * Setiap baris membawa nilai awal (saat halaman dibuka). Hanya kolom yang diubah pengguna
      * yang disimpan; bila di database nilainya sudah berubah oleh orang lain, baris itu dilewati.
      */
     public function bulkReferences(Request $r)
     {
+        $refs = (array) $r->input('refs', []);
+        foreach ($refs as $id => $row) {
+            if (is_array($row)) {
+                foreach (['hpp', 'hpp_awal'] as $k) {
+                    if (array_key_exists($k, $row)) {
+                        $refs[$id][$k] = Format::parseNumber($row[$k]);
+                    }
+                }
+            }
+        }
+        $r->merge(['refs' => $refs]);
+        $groupIds = array_merge($this->groupIds(), Sto::whereKey(array_filter(array_keys($refs), 'ctype_digit'))->whereNotNull('equipment_group_id')->pluck('equipment_group_id')->all());
         $data = $r->validateWithBag('quick', [
             'refs' => ['required', 'array', 'max:100'],
             'refs.*.soj' => ['nullable', 'string', 'max:100'],
             'refs.*.mmj' => ['nullable', 'string', 'max:100'],
             'refs.*.soj_awal' => ['nullable', 'string', 'max:100'],
             'refs.*.mmj_awal' => ['nullable', 'string', 'max:100'],
+            'refs.*.group' => ['nullable', 'integer', Rule::in($groupIds)],
+            'refs.*.group_awal' => ['nullable', 'integer'],
+            'refs.*.hpp' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999'],
+            'refs.*.hpp_awal' => ['nullable', 'numeric'],
         ]);
+        $fields = [
+            'soj' => ['soj', fn ($v) => $this->nullable($v)],
+            'mmj' => ['mmj', fn ($v) => $this->nullable($v)],
+            'group' => ['equipment_group_id', fn ($v) => $v === null || $v === '' ? null : (string) (int) $v],
+            'hpp' => ['hpp', fn ($v) => $this->money($v)],
+        ];
 
         $saved = 0;
         $conflicts = [];
-        DB::transaction(function () use ($data, $r, &$saved, &$conflicts) {
+        DB::transaction(function () use ($data, $r, $fields, &$saved, &$conflicts) {
             $ids = array_filter(array_keys($data['refs']), fn ($id) => ctype_digit((string) $id));
             $stos = Sto::whereKey($ids)->lockForUpdate()->get()->keyBy('id');
             foreach ($data['refs'] as $id => $row) {
@@ -411,17 +492,20 @@ class StoController extends Controller
                 }
                 $before = $sto->snapshot();
                 $conflict = false;
-                foreach (['soj', 'mmj'] as $field) {
-                    $new = $this->nullable($row[$field] ?? null);
-                    $old = $this->nullable($row[$field.'_awal'] ?? null);
+                foreach ($fields as $key => [$column, $norm]) {
+                    if (! array_key_exists($key, $row)) {
+                        continue; // kolom tidak ada di form
+                    }
+                    $new = $norm($row[$key] ?? null);
+                    $old = $norm($row[$key.'_awal'] ?? null);
                     if ($new === $old) {
                         continue; // tidak diubah pengguna
                     }
-                    if ($this->nullable($sto->{$field}) !== $old) {
+                    if ($norm($sto->{$column}) !== $old) {
                         $conflict = true; // sudah diubah orang lain sejak halaman dibuka
                         continue;
                     }
-                    $sto->{$field} = $new;
+                    $sto->{$column} = $column === 'equipment_group_id' && $new !== null ? (int) $new : $new;
                 }
                 if ($conflict) {
                     $conflicts[] = $sto->number;
@@ -429,13 +513,14 @@ class StoController extends Controller
                 if ($sto->isDirty()) {
                     $sto->updated_by = $r->user()->id;
                     $sto->save();
+                    $sto->unsetRelation('group');
                     StoActivity::record($sto, 'references', Sto::diff($before, $sto->snapshot()), 'Isi cepat');
                     $saved++;
                 }
             }
         });
 
-        $message = $saved ? "SOJ/MMJ {$saved} STO disimpan." : 'Tidak ada perubahan SOJ/MMJ.';
+        $message = $saved ? "Data {$saved} STO disimpan." : 'Tidak ada perubahan.';
         if ($conflicts) {
             $message .= ' '.count($conflicts).' STO dilewati karena sudah diubah orang lain: '.implode(', ', array_slice($conflicts, 0, 5)).'. Periksa lagi.';
         }
@@ -522,6 +607,8 @@ class StoController extends Controller
             'number' => trim($data['number']),
             'document_date' => $data['document_date'],
             'activity' => $data['activity'],
+            'equipment_group_id' => $data['equipment_group_id'] ?? null,
+            'hpp' => isset($data['hpp']) && $data['hpp'] !== null ? number_format((float) $data['hpp'], 2, '.', '') : null,
             'origin' => trim($data['origin']),
             'destination' => trim($data['destination']),
             'soj' => $this->nullable($data['soj'] ?? null),
@@ -580,19 +667,23 @@ class StoController extends Controller
         }
 
         $xlsx = new XlsxWriter([
-            ['Nomor STO', 'text', 15], ['Tanggal', 'date', 11], ['Kegiatan', 'text', 10],
+            ['Nomor STO', 'text', 15], ['Tanggal', 'date', 11], ['Kegiatan', 'text', 22], ['Kelompok Alat', 'text', 24],
             ['Asal', 'text', 34], ['Tujuan', 'text', 34], ['SOJ', 'text', 18], ['MMJ', 'text', 18],
             ['No', 'int', 5], ['Nama Barang', 'text', 30], ['Qty', 'qty', 11], ['Satuan', 'text', 8],
-            ['Tarif', 'money', 11], ['Biaya', 'money', 14], ['Total STO', 'money', 15],
+            ['Tarif', 'money', 11], ['Biaya', 'money', 14], ['Total STO', 'money', 15], ['HPP', 'money', 14], ['Laba', 'money', 14],
+            ['Moda', 'text', 9], ['Referensi', 'text', 16], ['Kondisi Penyerahan', 'text', 30], ['Pemilik Barang', 'text', 22],
+            ['Batas Sampai', 'date', 11], ['Batas Ambil', 'date', 11], ['Note PO STO', 'text', 50],
         ]);
         $query->chunk(200, function ($stos) use ($xlsx) {
             foreach ($stos as $s) {
                 foreach ($s->items->values() as $n => $i) {
                     $xlsx->addRow([
-                        $s->number, $s->document_date->format('Y-m-d'), $s->activity,
+                        $s->number, $s->document_date->format('Y-m-d'), $s->activity, $s->group?->label(),
                         $this->oneLine($s->origin), $this->oneLine($s->destination), $s->soj, $s->mmj,
                         $i->line, $i->name, $i->quantity, $i->unit, $i->rate, $i->amount,
-                        $n === 0 ? $s->total : null,
+                        $n === 0 ? $s->total : null, $n === 0 ? $s->hpp : null, $n === 0 && $s->hpp !== null ? $s->profit() : null,
+                        $s->mode, $s->reference, $s->delivery_terms, $s->owner,
+                        $s->arrive_by?->format('Y-m-d'), $s->pickup_by?->format('Y-m-d'), $this->oneLine($s->po_note),
                     ]);
                 }
             }
@@ -609,13 +700,14 @@ class StoController extends Controller
         return response()->streamDownload(function () use ($query) {
             $f = fopen('php://output', 'w');
             fwrite($f, "\xEF\xBB\xBF");
-            fputcsv($f, ['Nomor STO', 'Tanggal', 'Kegiatan', 'Asal', 'Tujuan', 'SOJ', 'MMJ', 'No', 'Nama Barang', 'Qty', 'Satuan', 'Tarif', 'Biaya', 'Total STO'], ';');
+            fputcsv($f, ['Nomor STO', 'Tanggal', 'Kegiatan', 'Kelompok Alat', 'Asal', 'Tujuan', 'SOJ', 'MMJ', 'No', 'Nama Barang', 'Qty', 'Satuan', 'Tarif', 'Biaya', 'Total STO', 'HPP', 'Laba', 'Moda', 'Referensi', 'Kondisi Penyerahan', 'Pemilik Barang', 'Batas Sampai', 'Batas Ambil', 'Note PO STO'], ';');
             $num = fn ($v, $d) => number_format((float) $v, $d, ',', '');
             $query->chunk(200, function ($stos) use ($f, $num) {
                 foreach ($stos as $s) {
                     foreach ($s->items->values() as $n => $i) {
-                        $row = [$s->number, $s->document_date->format('d/m/Y'), $s->activity, $this->oneLine($s->origin), $this->oneLine($s->destination), $s->soj, $s->mmj,
-                            $i->line, $i->name, $num($i->quantity, 3), $i->unit, $num($i->rate, 2), $num($i->amount, 2), $n === 0 ? $num($s->total, 2) : ''];
+                        $row = [$s->number, $s->document_date->format('d/m/Y'), $s->activity, $s->group?->label(), $this->oneLine($s->origin), $this->oneLine($s->destination), $s->soj, $s->mmj,
+                            $i->line, $i->name, $num($i->quantity, 3), $i->unit, $num($i->rate, 2), $num($i->amount, 2), $n === 0 ? $num($s->total, 2) : '', $n === 0 && $s->hpp !== null ? $num($s->hpp, 2) : '', $n === 0 && $s->hpp !== null ? $num($s->profit(), 2) : '',
+                            $s->mode, $s->reference, $s->delivery_terms, $s->owner, $s->arrive_by?->format('d/m/Y'), $s->pickup_by?->format('d/m/Y'), $this->oneLine($s->po_note)];
                         // Cegah formula spreadsheet (CSV injection).
                         $row = array_map(fn ($v) => preg_match('/^[\s]*[=+@\-]/u', (string) $v) ? "'".$v : $v, $row);
                         fputcsv($f, $row, ';');
