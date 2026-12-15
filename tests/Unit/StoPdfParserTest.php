@@ -13,7 +13,9 @@ class StoPdfParserTest extends TestCase {
   return (new ActivityGuesser([['Pengeluaran','keluar'],['Penerimaan Bagging','bagging'],['Penerimaan Produksi','produksi'],['Penjumbohan','jumbo'],['Pemindahan','pindah'],['Bongkar/Muat Reprod','reprod'],['Handling Non Muat','handling, non muat'],['Handling Non Pengeluaran','handling, non keluar'],['Penyobekan','sobek'],['Reclaming Conveyor','conveyor'],['Loading Muat','loading, muat'],['Loading Hopper','hopper'],['Handling','handling']]))->guess($row['activity_hint']??'')['activity'];
  }
  public function test_actual_uploaded_pdf_extracts_62_orders_and_correct_decimal_values(): void {
-  $result=(new StoPdfParser())->parse(__DIR__.'/../Fixtures/STO.pdf');
+  $pdf=__DIR__.'/../Fixtures/STO.pdf';
+  if(!is_file($pdf)) $this->markTestSkipped('Contoh PDF STO tidak tersedia (tidak disimpan di repo).');
+  $result=(new StoPdfParser())->parse($pdf);
   $this->assertCount(62,$result['rows']);$this->assertSame([],$result['warnings']);$this->assertSame([],$result['failed']);
   $first=$result['rows'][0];$this->assertSame('Muat',$this->dir($first));$this->assertSame('5520078169',$first['number']);$this->assertSame('2026-01-05',$first['document_date']);$this->assertSame('Urea SUB @50 KG',$first['items'][0]['name']);$this->assertSame('185.000',$first['items'][0]['quantity']);$this->assertSame('2617750.00',$first['total']);
   $count=array_count_values(array_map(fn($r)=>$this->dir($r),$result['rows']));$this->assertSame(52,$count['Muat']);$this->assertSame(10,$count['Bongkar']);
